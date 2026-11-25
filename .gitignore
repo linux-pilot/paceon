@@ -1,0 +1,29 @@
+# Gradle / Android
+.gradle/
+build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# IDE
+.idea/
+*.iml
+.kotlin/
+
+# Backend
+node_modules/
+dist/
+.env
+
+# OS
+.DS_Store
+
+# Local-only files
+CLAUDE.md
+logo.jpg
+docs/IMPLEMENTATION_PLAN.md

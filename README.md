@@ -5,8 +5,9 @@ hikes and workouts. It records GPS on the phone itself, keeps your data on the d
 external fitness platform, wearable ecosystem or proprietary map key.
 
 > **Status:** early development (Phase 4 — analytics). GPS recording with live map, manual
-> activities, gym workouts, activity history and details, GPX import/export, the Home dashboard and
-> analytics with personal records work; accounts and social features are not implemented yet.
+> activities, gym workouts, activity history and details, GPX/TCX/FIT import and export, the Home
+> dashboard, analytics with personal records and the training calendar with planned workouts work;
+> accounts and social features are not implemented yet.
 > See [CHANGELOG.md](CHANGELOG.md).
 
 ## Building
@@ -39,12 +40,12 @@ Native Android, Kotlin, Jetpack Compose + Material 3, MVVM, Hilt for dependency 
 | `app` | Entry point, navigation shell, Hilt root |
 | `core:designsystem` | Monochrome Material 3 theme (light/dark), shared components, accessible bar chart |
 | `core:model` | Pure-Kotlin domain types; per-activity-type metric table |
-| `core:common` | Pure-Kotlin statistics engine (distance, moving time, max speed, elevation), formatting, GPX parser/writer |
+| `core:common` | Pure-Kotlin statistics engine (distance, moving time, max speed, elevation, best efforts), formatting, GPX/TCX/FIT readers and writers |
 | `core:database` | Room database, entities, DAOs; schemas exported to `core/database/schemas/` |
-| `core:data` | `ActivityRepository` (local source of truth, GPX import keeping the original file, export); `SettingsRepository` (DataStore) |
+| `core:data` | `ActivityRepository` (local source of truth, GPX/TCX/FIT import keeping the original file, export, planned workouts); `SettingsRepository` (DataStore) |
 | `core:location` | `LocationSource` (platform `LocationManager`), `Recorder` state machine, `RecordingService` (location foreground service) |
 | `core:maps` | `RouteMap`: MapLibre map with route segments and position |
-| `feature:activities` | Activity list, details with route map, manual create/edit (incl. gym sets), import/export UI |
+| `feature:activities` | Activity list, details with route map, manual create/edit (incl. gym sets), import/export UI, training calendar and planned workouts |
 | `feature:analytics` | Home dashboard (week/month/year/all-time totals, averages) and Analytics (trends per type, personal records) |
 | `feature:recording` | Record screen: permissions, GPS status, live stats and map, pause/resume/finish |
 | `feature:settings` | Map style URL, GPS interval |
@@ -77,9 +78,15 @@ Key decisions:
   shortest elapsed time between two fixes covering the distance, without interpolation, so it is
   never faster than what was recorded. Efforts or max speeds above the type's plausible top speed
   are GPS errors and are ignored.
-- **GPX import** validates coordinates, timestamps (present, not backwards, not in the future),
-  size (50 MB) and point count, and rejects DOCTYPEs (XXE / entity-expansion protection).
-  Imported activities are private by default; units are metric only for now.
+- **Activity file import** (GPX 1.0/1.1, TCX v2, FIT) detects the format from the content and
+  applies one validation to all: coordinates, timestamps (present, not backwards, not in the
+  future), size (50 MB) and point count. XML formats reject DOCTYPEs (XXE / entity-expansion
+  protection); FIT is decoded by Paceon's own reader (no Garmin SDK) with CRC check and bounds on
+  every read. Imported activities are private by default; units are metric only for now.
+  FIT stores whole seconds and no title, so a FIT export drops both the milliseconds and the name.
+- **Training calendar**: planned workouts are stored for a local calendar day (`planned_workout`,
+  Room v5) and count as done when an activity of the same type starts that day, so nothing is
+  linked by hand; a plan is missed once its day has passed.
 - **GPS recording** runs in a `location` foreground service started from the Record screen, so it
   continues with the screen off; no background-location permission is requested. Fixes pass an
   accuracy filter (≤ 20 m), monotonic timestamps, a jitter filter and a per-type speed cap

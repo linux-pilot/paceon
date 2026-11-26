@@ -36,7 +36,7 @@ class MigrationTest {
             )
         }
 
-        helper.runMigrationsAndValidate(DB, 4, true).use { db ->
+        helper.runMigrationsAndValidate(DB, 5, true).use { db ->
             db.query("SELECT title, original_file FROM activity").use {
                 assertTrue(it.moveToFirst())
                 assertEquals("Run", it.getString(0))
@@ -50,6 +50,10 @@ class MigrationTest {
             db.execSQL("INSERT INTO gym_set (activity_id, set_index, exercise, reps, weight_kg) VALUES ('a', 0, 'Squat', 5, 100.0)")
             db.execSQL("INSERT INTO recording_session (activity_id, status, active_ms, resumed_at) VALUES ('a', 'PAUSED', 0, NULL)")
             db.execSQL("INSERT INTO best_effort (activity_id, distance_m, time_ms) VALUES ('a', 1000, 300000)")
+            db.execSQL(
+                """INSERT INTO planned_workout (id, epoch_day, type, title, notes, target_distance_m, target_duration_s,
+                   created_at, updated_at) VALUES ('p', 20000, 'RUN', 'Intervals', '', 8000.0, NULL, 1000, 1000)""",
+            )
         }
     }
 

@@ -13,6 +13,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.Scaffold
@@ -37,7 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.paceon.core.common.formatDistance
 import app.paceon.core.common.formatDuration
-import app.paceon.core.common.io.GpxException
+import app.paceon.core.common.io.TrackFileException
 import app.paceon.core.data.ActivityRepository
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.designsystem.EmptyState
@@ -75,8 +76,8 @@ internal class ActivityListViewModel @Inject constructor(private val repository:
         importing = true
         viewModelScope.launch {
             val result = try {
-                ImportResult.Imported(repository.importGpx(uri, fallbackTitle))
-            } catch (e: GpxException) {
+                ImportResult.Imported(repository.importFile(uri, fallbackTitle))
+            } catch (e: TrackFileException) {
                 ImportResult.Failed(e.message)
             } catch (e: IOException) {
                 ImportResult.Failed(e.message)
@@ -94,13 +95,14 @@ internal class ActivityListViewModel @Inject constructor(private val repository:
 internal fun ActivityListScreen(
     onOpen: (String) -> Unit,
     onAdd: () -> Unit,
+    onCalendar: () -> Unit,
     viewModel: ActivityListViewModel = hiltViewModel(),
 ) {
     val activities by viewModel.activities.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val fallbackTitle = stringResource(R.string.imported_activity)
     val failed = stringResource(R.string.import_failed)
-    // Any type: providers disagree on GPX MIME types; the parser validates the content.
+    // Any type: providers disagree on GPX/TCX/FIT MIME types; the content decides the format.
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { viewModel.import(it, fallbackTitle) }
     }
@@ -118,8 +120,11 @@ internal fun ActivityListScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.activities_title)) },
                 actions = {
+                    IconButton(onClick = onCalendar) {
+                        Icon(painterResource(R.drawable.ic_calendar), stringResource(R.string.calendar_title))
+                    }
                     TextButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !viewModel.importing) {
-                        Text(stringResource(R.string.import_gpx))
+                        Text(stringResource(R.string.import_file))
                     }
                 },
             )

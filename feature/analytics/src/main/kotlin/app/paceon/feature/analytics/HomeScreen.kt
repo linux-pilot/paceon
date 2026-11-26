@@ -27,6 +27,7 @@ import app.paceon.core.common.formatDuration
 import app.paceon.core.common.formatElevation
 import app.paceon.core.common.formatPace
 import app.paceon.core.common.formatSpeed
+import app.paceon.core.data.totals
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.designsystem.EmptyState
 import app.paceon.core.designsystem.StatItem

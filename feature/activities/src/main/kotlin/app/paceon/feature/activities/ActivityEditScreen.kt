@@ -102,12 +102,12 @@ internal data class ActivityForm(
 internal enum class FormError { DURATION, DISTANCE, ELEVATION, GYM_SETS }
 
 /** Decimal input accepting either separator; null when not a non-negative number. */
-private fun String.decimalOrNull(): Double? =
+internal fun String.decimalOrNull(): Double? =
     trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
 
-private fun String.isInvalidOptionalDecimal() = isNotBlank() && decimalOrNull() == null
+internal fun String.isInvalidOptionalDecimal() = isNotBlank() && decimalOrNull() == null
 
-private fun Double.plain(): String = toBigDecimal().stripTrailingZeros().toPlainString()
+internal fun Double.plain(): String = toBigDecimal().stripTrailingZeros().toPlainString()
 
 @HiltViewModel
 internal class ActivityEditViewModel @Inject constructor(
@@ -450,7 +450,7 @@ private fun StartTimePicker(startTime: Long, zoneId: String, onChange: (Long) ->
 }
 
 @Composable
-private fun NumberField(
+internal fun NumberField(
     value: String,
     label: Int,
     isError: Boolean,
@@ -471,7 +471,7 @@ private fun NumberField(
 }
 
 @Composable
-private fun Section(label: Int, content: @Composable () -> Unit) {
+internal fun Section(label: Int, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(label), style = MaterialTheme.typography.titleSmall)
         content()
@@ -479,6 +479,6 @@ private fun Section(label: Int, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ErrorText(label: Int) {
+internal fun ErrorText(label: Int) {
     Text(stringResource(label), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 }

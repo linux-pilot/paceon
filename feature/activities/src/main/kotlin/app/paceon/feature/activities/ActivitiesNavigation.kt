@@ -17,6 +17,11 @@ import kotlinx.serialization.Serializable
 /** [id] null creates a manual activity. */
 @Serializable internal data class ActivityEditRoute(val id: String? = null)
 
+@Serializable internal data object CalendarRoute
+
+/** [id] null plans a new workout on [epochDay]. */
+@Serializable internal data class PlannedWorkoutEditRoute(val id: String? = null, val epochDay: Long)
+
 /** Opens an activity's details from another feature (e.g. after saving a recording). */
 fun NavController.navigateToActivity(id: String, builder: NavOptionsBuilder.() -> Unit = {}) =
     navigate(ActivityDetailRoute(id), builder)
@@ -27,6 +32,7 @@ fun NavGraphBuilder.activitiesGraph(navController: NavController) {
             ActivityListScreen(
                 onOpen = { navController.navigate(ActivityDetailRoute(it)) },
                 onAdd = { navController.navigate(ActivityEditRoute()) },
+                onCalendar = { navController.navigate(CalendarRoute) },
             )
         }
         composable<ActivityDetailRoute> {
@@ -48,6 +54,16 @@ fun NavGraphBuilder.activitiesGraph(navController: NavController) {
                     }
                 },
             )
+        }
+        composable<CalendarRoute> {
+            CalendarScreen(
+                onBack = { navController.popBackStack() },
+                onOpenActivity = { navController.navigate(ActivityDetailRoute(it)) },
+                onPlan = { id, epochDay -> navController.navigate(PlannedWorkoutEditRoute(id, epochDay)) },
+            )
+        }
+        composable<PlannedWorkoutEditRoute> {
+            PlannedWorkoutEditScreen(onDone = { navController.popBackStack() })
         }
     }
 }

@@ -1,0 +1,35 @@
+package app.paceon.core.data
+
+import app.paceon.core.database.ActivityEntity
+import app.paceon.core.model.Metric
+import app.paceon.core.model.metrics
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+/** Start date in the activity's own zone: a run abroad counts on the day it happened there. */
+val ActivityEntity.localDate: LocalDate
+    get() = Instant.ofEpochMilli(startTime).atZone(ZoneId.of(zoneId)).toLocalDate()
+
+/** Sums of reliable metrics only: distance and elevation count where the type can report them. */
+data class Totals(
+    val count: Int = 0,
+    val distanceM: Double = 0.0,
+    /** Moving time of the activities that have a distance: the base of average pace and speed. */
+    val distanceTimeS: Long = 0,
+    val movingTimeS: Long = 0,
+    val elevGainM: Double = 0.0,
+) {
+    val averageSpeedMps: Double? get() = if (distanceTimeS > 0 && distanceM > 0) distanceM / distanceTimeS else null
+}
+
+fun List<ActivityEntity>.totals(): Totals = fold(Totals()) { t, a ->
+    val distance = a.distanceM?.takeIf { Metric.DISTANCE in a.type.metrics }
+    t.copy(
+        count = t.count + 1,
+        distanceM = t.distanceM + (distance ?: 0.0),
+        distanceTimeS = t.distanceTimeS + if (distance != null) a.movingTimeS else 0,
+        movingTimeS = t.movingTimeS + a.movingTimeS,
+        elevGainM = t.elevGainM + (a.elevGainM?.takeIf { Metric.ELEVATION in a.type.metrics } ?: 0.0),
+    )
+}

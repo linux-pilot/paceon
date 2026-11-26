@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -47,6 +48,7 @@ import app.paceon.core.common.formatDuration
 import app.paceon.core.common.formatElevation
 import app.paceon.core.common.formatPace
 import app.paceon.core.common.formatSpeed
+import app.paceon.core.common.io.TrackFormat
 import app.paceon.core.data.ActivityRepository
 import app.paceon.core.data.SettingsRepository
 import app.paceon.core.database.ActivityEntity
@@ -99,10 +101,10 @@ internal class ActivityDetailViewModel @Inject constructor(
         }
     }
 
-    fun export(uri: Uri, onResult: (Boolean) -> Unit) {
+    fun export(uri: Uri, format: TrackFormat, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
             val ok = try {
-                repository.exportGpx(id, uri)
+                repository.export(id, uri, format)
                 true
             } catch (_: IOException) {
                 false
@@ -128,9 +130,12 @@ internal fun ActivityDetailScreen(
     val scope = rememberCoroutineScope()
     val exportDone = stringResource(R.string.export_done)
     val exportFailed = stringResource(R.string.export_failed)
-    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/gpx+xml")) { uri ->
-        uri?.let {
-            viewModel.export(it) { ok -> scope.launch { snackbar.showSnackbar(if (ok) exportDone else exportFailed) } }
+    // One launcher per format: the document's MIME type is fixed when the launcher is created.
+    val exporters = TrackFormat.entries.associateWith { format ->
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(format.mimeType)) { uri ->
+            uri?.let {
+                viewModel.export(it, format) { ok -> scope.launch { snackbar.showSnackbar(if (ok) exportDone else exportFailed) } }
+            }
         }
     }
 
@@ -178,8 +183,12 @@ internal fun ActivityDetailScreen(
                 Stats(a)
                 if (gymSets.isNotEmpty()) GymSets(gymSets)
                 if (viewModel.track.isNotEmpty()) {
-                    OutlinedButton(onClick = { exporter.launch(gpxFileName(a.title)) }) {
-                        Text(stringResource(R.string.export_gpx))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        exporters.forEach { (format, launcher) ->
+                            OutlinedButton(onClick = { launcher.launch(exportFileName(a.title, format)) }) {
+                                Text(stringResource(R.string.export_format, format.name))
+                            }
+                        }
                     }
                 }
                 if (a.source == ActivitySource.IMPORTED) {
@@ -250,5 +259,5 @@ private fun GymSets(sets: List<GymSetEntity>) {
     }
 }
 
-private fun gpxFileName(title: String): String =
-    title.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().ifEmpty { "activity" } + ".gpx"
+private fun exportFileName(title: String, format: TrackFormat): String =
+    title.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().ifEmpty { "activity" } + "." + format.extension

@@ -84,3 +84,19 @@ interface BestEffortDao {
     )
     suspend fun activitiesMissingEfforts(minDistanceM: Double): List<String>
 }
+
+@Dao
+interface PlannedWorkoutDao {
+    /** All plans: a training plan is a few hundred rows at most. */
+    @Query("SELECT * FROM planned_workout ORDER BY epoch_day, created_at")
+    fun observeAll(): Flow<List<PlannedWorkoutEntity>>
+
+    @Query("SELECT * FROM planned_workout WHERE id = :id")
+    suspend fun getById(id: String): PlannedWorkoutEntity?
+
+    @Upsert
+    suspend fun upsert(plan: PlannedWorkoutEntity)
+
+    @Query("DELETE FROM planned_workout WHERE id = :id")
+    suspend fun deleteById(id: String)
+}

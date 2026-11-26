@@ -19,7 +19,7 @@ class GpxTest {
     fun parsesFixture() {
         val track = fixture()
         assertEquals("Reference run", track.name)
-        assertEquals(ActivityType.RUN, activityTypeFromGpx(track.type))
+        assertEquals(ActivityType.RUN, track.type)
         assertEquals(194, track.points.size)
         assertEquals(listOf(0, 1), track.points.map { it.segment }.distinct())
         assertEquals(1_777_615_200_000, track.points.first().time) // 2026-05-01T06:00:00Z
@@ -29,13 +29,13 @@ class GpxTest {
     fun exportThenImport_preservesPoints() {
         val track = fixture()
         val out = StringWriter()
-        writeGpx(out, "Run <with> \"chars\" & \u0001", ActivityType.INDOOR_RUN.name.lowercase(), track.points)
+        writeGpx(out, "Run <with> \"chars\" & \u0001", ActivityType.INDOOR_RUN, track.points)
 
         val again = parse(out.toString())
 
         assertEquals(track.points, again.points)
         assertEquals("Run <with> \"chars\" &", again.name) // control char dropped, whitespace trimmed
-        assertEquals(ActivityType.INDOOR_RUN, activityTypeFromGpx(again.type))
+        assertEquals(ActivityType.INDOOR_RUN, again.type)
     }
 
     @Test
@@ -69,7 +69,7 @@ class GpxTest {
                 ${gpx(ok).replace("<trk>", "<trk><name>&x;</name>")}""",
         )
         for ((label, xml) in cases) {
-            val e = assertThrows(label, GpxException::class.java) { parse(xml) }
+            val e = assertThrows(label, TrackFileException::class.java) { parse(xml) }
             assertTrue(label, !e.message.isNullOrBlank())
         }
     }

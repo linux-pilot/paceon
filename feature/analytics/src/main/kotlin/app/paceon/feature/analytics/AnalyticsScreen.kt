@@ -32,6 +32,8 @@ import app.paceon.core.common.formatDistance
 import app.paceon.core.common.formatDuration
 import app.paceon.core.common.formatElevation
 import app.paceon.core.common.formatSpeed
+import app.paceon.core.data.Totals
+import app.paceon.core.data.localDate
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.BestEffortEntity
 import app.paceon.core.designsystem.BarChart

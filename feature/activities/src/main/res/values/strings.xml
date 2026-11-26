@@ -1,8 +1,8 @@
 <resources>
     <string name="activities_title">Activities</string>
     <string name="activities_empty_title">No activities yet</string>
-    <string name="activities_empty_message">Add an activity manually or import a GPX file.</string>
-    <string name="import_gpx">Import GPX</string>
+    <string name="activities_empty_message">Add an activity manually or import a GPX, TCX or FIT file.</string>
+    <string name="import_file">Import</string>
     <string name="add_activity">Add activity</string>
     <string name="imported_activity">Imported activity</string>
     <string name="import_failed">Import failed</string>
@@ -15,10 +15,10 @@
     <string name="save">Save</string>
     <string name="delete_title">Delete activity?</string>
     <string name="delete_message">This removes the activity and its GPS track from this device. It cannot be undone.</string>
-    <string name="export_gpx">Export GPX</string>
-    <string name="export_done">GPX file saved</string>
+    <string name="export_format">Export %1$s</string>
+    <string name="export_done">File saved</string>
     <string name="export_failed">Export failed</string>
-    <string name="imported_note">Imported from a GPX file. The original file is kept on this device.</string>
+    <string name="imported_note">Imported from a file. The original file is kept on this device.</string>
 
     <string name="stat_distance">Distance</string>
     <string name="stat_moving_time">Moving time</string>
@@ -62,4 +62,31 @@
     <string name="visibility_public">Everyone</string>
     <string name="visibility_followers">Followers</string>
     <string name="visibility_private">Only me</string>
+
+    <string name="calendar_title">Training calendar</string>
+    <string name="calendar_month">Month</string>
+    <string name="calendar_week">Week</string>
+    <string name="previous">Previous</string>
+    <string name="next">Next</string>
+    <string name="calendar_day_empty">Nothing on this day</string>
+    <string name="stat_activities">Activities</string>
+    <string name="stat_planned_done">Planned done</string>
+    <string name="planned_done_value">%1$d / %2$d</string>
+    <plurals name="activity_count">
+        <item quantity="one">%d activity</item>
+        <item quantity="other">%d activities</item>
+    </plurals>
+    <plurals name="planned_count">
+        <item quantity="one">%d planned workout</item>
+        <item quantity="other">%d planned workouts</item>
+    </plurals>
+    <string name="plan_workout">Plan workout</string>
+    <string name="edit_plan">Edit planned workout</string>
+    <string name="field_date">Date</string>
+    <string name="field_target_distance">Target distance (km)</string>
+    <string name="field_target_duration">Target duration</string>
+    <string name="plan_status_done">Done</string>
+    <string name="plan_status_planned">Planned</string>
+    <string name="plan_status_missed">Missed</string>
+    <string name="delete_plan_title">Delete planned workout?</string>
 </resources>

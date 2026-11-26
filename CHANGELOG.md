@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (Phase 4 — completion)
+- Training calendar (Activities → calendar icon): month and week views, activities and planned
+  workouts per day, training volume and "planned done" for the visible range.
+- Planned workouts: type, title, date, target distance and duration, notes; done when an activity
+  of the same type starts that day, missed after the day. Room v5 `planned_workout` table.
+- TCX and FIT import and export next to GPX; the format is detected from the file content and the
+  original file is kept. FIT is read and written by Paceon's own implementation.
+
 ### Added (Phase 4 — analytics)
 - Home dashboard: this week / month / year totals, all-time totals (activities, distance, moving
   time, elevation gain) and average pace or speed per activity type.

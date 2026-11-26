@@ -6,14 +6,15 @@ import androidx.room.withTransaction
 import app.paceon.core.common.BEST_EFFORT_DISTANCES_M
 import app.paceon.core.common.bestEffortsMs
 import app.paceon.core.common.computeStats
-import app.paceon.core.common.io.GpxException
-import app.paceon.core.common.io.activityTypeFromGpx
-import app.paceon.core.common.io.parseGpx
-import app.paceon.core.common.io.writeGpx
+import app.paceon.core.common.io.TrackFileException
+import app.paceon.core.common.io.TrackFormat
+import app.paceon.core.common.io.parseTrackFile
+import app.paceon.core.common.io.writeTrackFile
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.BestEffortEntity
 import app.paceon.core.database.GymSetEntity
 import app.paceon.core.database.PaceonDatabase
+import app.paceon.core.database.PlannedWorkoutEntity
 import app.paceon.core.database.toEntity
 import app.paceon.core.database.toModel
 import app.paceon.core.model.ActivitySource
@@ -23,7 +24,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -33,7 +33,7 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Largest GPX file accepted for import; the file is held in memory while parsing. */
+/** Largest activity file accepted for import; the file is held in memory while parsing. */
 private const val MAX_IMPORT_BYTES = 50L * 1024 * 1024
 
 /** The local database is the source of truth for activities; imported originals live in files/originals. */
@@ -46,6 +46,7 @@ class ActivityRepository @Inject constructor(
     private val trackPointDao = db.trackPointDao()
     private val gymSetDao = db.gymSetDao()
     private val bestEffortDao = db.bestEffortDao()
+    private val plannedWorkoutDao = db.plannedWorkoutDao()
 
     fun observeActivities(): Flow<List<ActivityEntity>> = activityDao.observeAll()
 
@@ -76,6 +77,14 @@ class ActivityRepository @Inject constructor(
         gymSetDao.insertAll(gymSets)
     }
 
+    fun observePlannedWorkouts(): Flow<List<PlannedWorkoutEntity>> = plannedWorkoutDao.observeAll()
+
+    suspend fun getPlannedWorkout(id: String): PlannedWorkoutEntity? = plannedWorkoutDao.getById(id)
+
+    suspend fun savePlannedWorkout(plan: PlannedWorkoutEntity) = plannedWorkoutDao.upsert(plan)
+
+    suspend fun deletePlannedWorkout(id: String) = plannedWorkoutDao.deleteById(id)
+
     suspend fun delete(id: String) {
         val original = activityDao.getById(id)?.originalFile
         activityDao.deleteById(id)
@@ -83,22 +92,24 @@ class ActivityRepository @Inject constructor(
     }
 
     /**
-     * Imports a GPX file as a private activity and returns its id. Statistics are computed from the
-     * track; the file is kept unchanged next to the database.
-     * @throws GpxException when the file is not a valid GPX activity
+     * Imports a GPX, TCX or FIT file as a private activity and returns its id. Statistics are
+     * computed from the track; the file is kept unchanged next to the database.
+     * @throws TrackFileException when the file is not a valid activity file
      * @throws IOException when the file cannot be read
      */
-    suspend fun importGpx(uri: Uri, fallbackTitle: String): String {
+    suspend fun importFile(uri: Uri, fallbackTitle: String): String {
         val id = UUID.randomUUID().toString()
-        val (bytes, track, derived) = withContext(Dispatchers.IO) {
+        val (bytes, parsed, derived) = withContext(Dispatchers.IO) {
             val bytes = context.contentResolver.openInputStream(uri)?.use { it.readAtMost(MAX_IMPORT_BYTES) }
                 ?: throw IOException("Cannot open $uri")
-            val track = parseGpx(ByteArrayInputStream(bytes))
-            Triple(bytes, track, computeStats(track.points) to bestEffortRows(id, track.points))
+            val parsed = parseTrackFile(bytes)
+            val points = parsed.second.points
+            Triple(bytes, parsed, computeStats(points) to bestEffortRows(id, points))
         }
+        val (format, track) = parsed
         val (stats, efforts) = derived
         val now = System.currentTimeMillis()
-        val originalPath = "originals/$id.gpx"
+        val originalPath = "originals/$id.${format.extension}"
         val originalFile = File(context.filesDir, originalPath)
         withContext(Dispatchers.IO) { originalFile.apply { parentFile?.mkdirs() }.writeBytes(bytes) }
         try {
@@ -106,7 +117,7 @@ class ActivityRepository @Inject constructor(
                 activityDao.upsert(
                     ActivityEntity(
                         id = id,
-                        type = activityTypeFromGpx(track.type),
+                        type = track.type,
                         title = track.name ?: fallbackTitle,
                         startTime = track.points.first().time,
                         zoneId = ZoneId.systemDefault().id,
@@ -133,13 +144,13 @@ class ActivityRepository @Inject constructor(
         return id
     }
 
-    /** Writes the activity's track as GPX 1.1 to [uri]. */
-    suspend fun exportGpx(activityId: String, uri: Uri) {
+    /** Writes the activity's track to [uri] in [format]; the activity must have a track. */
+    suspend fun export(activityId: String, uri: Uri, format: TrackFormat) {
         val activity = activityDao.getById(activityId) ?: throw IOException("Activity $activityId not found")
         val points = trackPointDao.getForActivity(activityId).map { it.toModel() }
         withContext(Dispatchers.IO) {
             val stream = context.contentResolver.openOutputStream(uri) ?: throw IOException("Cannot open $uri")
-            stream.bufferedWriter().use { writeGpx(it, activity.title, activity.type.name.lowercase(), points) }
+            stream.buffered().use { writeTrackFile(format, it, activity.title, activity.type, points) }
         }
     }
 }
@@ -154,7 +165,7 @@ private fun InputStream.readAtMost(limit: Long): ByteArray {
     while (true) {
         val n = read(buffer)
         if (n < 0) return out.toByteArray()
-        if (out.size() + n > limit) throw GpxException("File is larger than ${limit / 1024 / 1024} MB")
+        if (out.size() + n > limit) throw TrackFileException("File is larger than ${limit / 1024 / 1024} MB")
         out.write(buffer, 0, n)
     }
 }

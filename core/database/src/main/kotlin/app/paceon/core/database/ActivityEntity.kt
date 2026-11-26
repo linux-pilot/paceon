@@ -33,4 +33,6 @@ data class ActivityEntity(
     val source: ActivitySource,
     @ColumnInfo(name = "created_at") val createdAt: Long,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    /** Copy of the imported file as received, relative to the app's files dir, so no source data is lost. */
+    @ColumnInfo(name = "original_file") val originalFile: String? = null,
 )

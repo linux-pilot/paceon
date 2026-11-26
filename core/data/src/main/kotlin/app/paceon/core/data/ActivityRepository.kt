@@ -1,0 +1,139 @@
+package app.paceon.core.data
+
+import android.content.Context
+import android.net.Uri
+import androidx.room.withTransaction
+import app.paceon.core.common.computeStats
+import app.paceon.core.common.io.GpxException
+import app.paceon.core.common.io.activityTypeFromGpx
+import app.paceon.core.common.io.parseGpx
+import app.paceon.core.common.io.writeGpx
+import app.paceon.core.database.ActivityEntity
+import app.paceon.core.database.GymSetEntity
+import app.paceon.core.database.PaceonDatabase
+import app.paceon.core.database.toEntity
+import app.paceon.core.database.toModel
+import app.paceon.core.model.ActivitySource
+import app.paceon.core.model.Visibility
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.time.ZoneId
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** Largest GPX file accepted for import; the file is held in memory while parsing. */
+private const val MAX_IMPORT_BYTES = 50L * 1024 * 1024
+
+/** The local database is the source of truth for activities; imported originals live in files/originals. */
+@Singleton
+class ActivityRepository @Inject constructor(
+    private val db: PaceonDatabase,
+    @param:ApplicationContext private val context: Context,
+) {
+    private val activityDao = db.activityDao()
+    private val trackPointDao = db.trackPointDao()
+    private val gymSetDao = db.gymSetDao()
+
+    fun observeActivities(): Flow<List<ActivityEntity>> = activityDao.observeAll()
+
+    fun observeActivity(id: String): Flow<ActivityEntity?> = activityDao.observeById(id)
+
+    fun observeGymSets(activityId: String): Flow<List<GymSetEntity>> = gymSetDao.observeForActivity(activityId)
+
+    suspend fun getActivity(id: String): ActivityEntity? = activityDao.getById(id)
+
+    suspend fun getGymSets(activityId: String): List<GymSetEntity> = gymSetDao.getForActivity(activityId)
+
+    suspend fun hasTrack(activityId: String): Boolean = trackPointDao.hasPoints(activityId)
+
+    /** Inserts or updates [activity]; its gym sets are replaced by [gymSets]. */
+    suspend fun save(activity: ActivityEntity, gymSets: List<GymSetEntity>) = db.withTransaction {
+        activityDao.upsert(activity)
+        gymSetDao.deleteForActivity(activity.id)
+        gymSetDao.insertAll(gymSets)
+    }
+
+    suspend fun delete(id: String) {
+        val original = activityDao.getById(id)?.originalFile
+        activityDao.deleteById(id)
+        original?.let { withContext(Dispatchers.IO) { File(context.filesDir, it).delete() } }
+    }
+
+    /**
+     * Imports a GPX file as a private activity and returns its id. Statistics are computed from the
+     * track; the file is kept unchanged next to the database.
+     * @throws GpxException when the file is not a valid GPX activity
+     * @throws IOException when the file cannot be read
+     */
+    suspend fun importGpx(uri: Uri, fallbackTitle: String): String {
+        val (bytes, track, stats) = withContext(Dispatchers.IO) {
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readAtMost(MAX_IMPORT_BYTES) }
+                ?: throw IOException("Cannot open $uri")
+            val track = parseGpx(ByteArrayInputStream(bytes))
+            Triple(bytes, track, computeStats(track.points))
+        }
+        val id = UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
+        val originalPath = "originals/$id.gpx"
+        val originalFile = File(context.filesDir, originalPath)
+        withContext(Dispatchers.IO) { originalFile.apply { parentFile?.mkdirs() }.writeBytes(bytes) }
+        try {
+            db.withTransaction {
+                activityDao.upsert(
+                    ActivityEntity(
+                        id = id,
+                        type = activityTypeFromGpx(track.type),
+                        title = track.name ?: fallbackTitle,
+                        startTime = track.points.first().time,
+                        zoneId = ZoneId.systemDefault().id,
+                        distanceM = stats.distanceM,
+                        movingTimeS = stats.movingTimeS,
+                        elapsedTimeS = stats.elapsedTimeS,
+                        elevGainM = stats.elevGainM,
+                        elevLossM = stats.elevLossM,
+                        maxSpeedMps = stats.maxSpeedMps,
+                        visibility = Visibility.PRIVATE,
+                        source = ActivitySource.IMPORTED,
+                        createdAt = now,
+                        updatedAt = now,
+                        originalFile = originalPath,
+                    ),
+                )
+                trackPointDao.insertAll(track.points.mapIndexed { seq, point -> point.toEntity(id, seq) })
+            }
+        } catch (e: Exception) {
+            originalFile.delete()
+            throw e
+        }
+        return id
+    }
+
+    /** Writes the activity's track as GPX 1.1 to [uri]. */
+    suspend fun exportGpx(activityId: String, uri: Uri) {
+        val activity = activityDao.getById(activityId) ?: throw IOException("Activity $activityId not found")
+        val points = trackPointDao.getForActivity(activityId).map { it.toModel() }
+        withContext(Dispatchers.IO) {
+            val stream = context.contentResolver.openOutputStream(uri) ?: throw IOException("Cannot open $uri")
+            stream.bufferedWriter().use { writeGpx(it, activity.title, activity.type.name.lowercase(), points) }
+        }
+    }
+}
+
+private fun InputStream.readAtMost(limit: Long): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buffer = ByteArray(64 * 1024)
+    while (true) {
+        val n = read(buffer)
+        if (n < 0) return out.toByteArray()
+        if (out.size() + n > limit) throw GpxException("File is larger than ${limit / 1024 / 1024} MB")
+        out.write(buffer, 0, n)
+    }
+}

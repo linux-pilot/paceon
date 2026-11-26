@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (Phase 2 — local activity management)
+- Per-activity-type metric table: only statistics a type can report reliably are shown.
+- `core:common` statistics engine: haversine distance, moving time, max speed (10 s window),
+  elevation gain/loss with smoothing and hysteresis; pace/speed/duration formatting.
+- GPX 1.0/1.1 import with validation (coordinates, timestamps, size, point count, no DOCTYPE)
+  and GPX 1.1 export; the imported file is kept unchanged on the device.
+- Manual activities and gym workouts (exercises, sets, reps, weight, notes); edit and delete.
+- Activity history and detail screens (`feature:activities`).
+- Room database v2 (auto-migration): `gym_set` table, `activity.original_file`, nullable
+  `track_point.h_accuracy`; migration and DAO instrumented tests.
+
 ### Added
 - Android project foundation: Gradle wrapper, version catalog, convention plugins (`build-logic`).
 - Modules `app`, `core:designsystem`, `core:model`, `core:database`.

@@ -1,6 +1,7 @@
 package app.paceon.core.database
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -12,13 +13,18 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
 @Database(
-    entities = [ActivityEntity::class, TrackPointEntity::class],
-    version = 1,
+    entities = [ActivityEntity::class, TrackPointEntity::class, GymSetEntity::class],
+    version = 2,
     exportSchema = true,
+    autoMigrations = [
+        // v2: gym_set table, activity.original_file, nullable track_point.h_accuracy (imports).
+        AutoMigration(from = 1, to = 2),
+    ],
 )
 abstract class PaceonDatabase : RoomDatabase() {
     abstract fun activityDao(): ActivityDao
     abstract fun trackPointDao(): TrackPointDao
+    abstract fun gymSetDao(): GymSetDao
 }
 
 @Module
@@ -28,10 +34,4 @@ internal object DatabaseModule {
     @Singleton
     fun database(@ApplicationContext context: Context): PaceonDatabase =
         Room.databaseBuilder(context, PaceonDatabase::class.java, "paceon.db").build()
-
-    @Provides
-    fun activityDao(db: PaceonDatabase): ActivityDao = db.activityDao()
-
-    @Provides
-    fun trackPointDao(db: PaceonDatabase): TrackPointDao = db.trackPointDao()
 }

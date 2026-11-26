@@ -11,6 +11,8 @@ class JvmLibraryConventionPlugin : Plugin<Project> {
             sourceCompatibility = JAVA_VERSION
             targetCompatibility = JAVA_VERSION
         }
+        // CI and README run `testDebugUnitTest` across all modules; pure-JVM modules call it `test`.
+        tasks.register("testDebugUnitTest") { dependsOn("test") }
         configureKotlinJvmTarget()
     }
 }

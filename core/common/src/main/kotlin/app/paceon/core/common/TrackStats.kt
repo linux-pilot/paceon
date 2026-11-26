@@ -1,0 +1,156 @@
+package app.paceon.core.common
+
+import app.paceon.core.model.TrackPoint
+import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+private const val EARTH_RADIUS_M = 6_371_008.8 // IUGG mean radius
+
+/** Below this speed between two fixes the athlete counts as stopped. */
+internal const val MOVING_SPEED_MPS = 0.5
+
+/** Max speed is averaged over at least this long so a single noisy fix cannot set it. */
+internal const val MAX_SPEED_WINDOW_MS = 10_000L
+
+/** Centered moving average over this many altitude samples removes GPS altitude jitter... */
+internal const val ELEVATION_SMOOTHING_POINTS = 5
+
+/** ...and climbs or descents smaller than this (hysteresis) are ignored as noise. */
+internal const val ELEVATION_THRESHOLD_M = 3.0
+
+/** Great-circle distance in meters. */
+fun haversineM(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+    val dLat = Math.toRadians(lat2 - lat1)
+    val dLon = Math.toRadians(lon2 - lon1)
+    val a = sin(dLat / 2).let { it * it } +
+        cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLon / 2).let { it * it }
+    return 2 * EARTH_RADIUS_M * asin(sqrt(min(1.0, a)))
+}
+
+/** Units SI. Null metrics could not be measured from the track (no altitude, too short for max speed). */
+data class TrackStats(
+    val distanceM: Double,
+    val movingTimeS: Long,
+    val elapsedTimeS: Long,
+    val elevGainM: Double?,
+    val elevLossM: Double?,
+    val maxSpeedMps: Double?,
+)
+
+/**
+ * Statistics of a track whose points are in time order. Distance, moving time, max speed and
+ * elevation are summed per segment, so pauses and signal gaps contribute only to elapsed time.
+ */
+fun computeStats(points: List<TrackPoint>): TrackStats {
+    if (points.isEmpty()) return TrackStats(0.0, 0, 0, null, null, null)
+    var distance = 0.0
+    var movingMs = 0L
+    var maxSpeed: Double? = null
+    var gain = 0.0
+    var loss = 0.0
+    var hasElevation = false
+
+    for (segment in segments(points)) {
+        val cumulative = DoubleArray(segment.size)
+        for (i in 1 until segment.size) {
+            val a = segment[i - 1]
+            val b = segment[i]
+            val d = haversineM(a.lat, a.lon, b.lat, b.lon)
+            cumulative[i] = cumulative[i - 1] + d
+            val dtMs = b.time - a.time
+            if (dtMs > 0 && d * 1000 / dtMs >= MOVING_SPEED_MPS) movingMs += dtMs
+        }
+        distance += cumulative.last()
+
+        // Shortest window of at least MAX_SPEED_WINDOW_MS ending at each point (two pointers).
+        var start = 0
+        for (end in segment.indices) {
+            while (start + 1 < end && segment[end].time - segment[start + 1].time >= MAX_SPEED_WINDOW_MS) start++
+            val dtMs = segment[end].time - segment[start].time
+            if (dtMs >= MAX_SPEED_WINDOW_MS) {
+                maxSpeed = max(maxSpeed ?: 0.0, (cumulative[end] - cumulative[start]) * 1000 / dtMs)
+            }
+        }
+
+        val altitudes = segment.mapNotNull { it.alt }
+        if (altitudes.size >= 2) {
+            hasElevation = true
+            val (g, l) = elevationChange(altitudes)
+            gain += g
+            loss += l
+        }
+    }
+
+    return TrackStats(
+        distanceM = distance,
+        movingTimeS = movingMs / 1000,
+        elapsedTimeS = (points.last().time - points.first().time) / 1000,
+        elevGainM = gain.takeIf { hasElevation },
+        elevLossM = loss.takeIf { hasElevation },
+        maxSpeedMps = maxSpeed,
+    )
+}
+
+private fun segments(points: List<TrackPoint>): List<List<TrackPoint>> {
+    val result = mutableListOf<List<TrackPoint>>()
+    var start = 0
+    for (i in 1..points.size) {
+        if (i == points.size || points[i].segment != points[start].segment) {
+            result += points.subList(start, i)
+            start = i
+        }
+    }
+    return result
+}
+
+/** (gain, loss) in meters after smoothing and hysteresis. */
+internal fun elevationChange(altitudes: List<Double>): Pair<Double, Double> {
+    val half = ELEVATION_SMOOTHING_POINTS / 2
+    fun smoothed(i: Int): Double {
+        val from = max(0, i - half)
+        val to = min(altitudes.lastIndex, i + half)
+        var sum = 0.0
+        for (k in from..to) sum += altitudes[k]
+        return sum / (to - from + 1)
+    }
+    // Hysteresis on turning points: a climb or descent counts in full (valley to peak) once it
+    // exceeds the threshold, so steady climbs are not truncated and sub-threshold wobble never counts.
+    var gain = 0.0
+    var loss = 0.0
+    var anchor = smoothed(0) // last confirmed turning point
+    var extreme = anchor // highest (climbing) or lowest (descending) value since the anchor
+    var direction = 0 // 1 climbing, -1 descending, 0 not yet beyond the threshold
+    for (i in 1..altitudes.lastIndex) {
+        val value = smoothed(i)
+        when (direction) {
+            0 -> if (abs(value - anchor) >= ELEVATION_THRESHOLD_M) {
+                direction = if (value > anchor) 1 else -1
+                extreme = value
+            }
+            1 -> if (value > extreme) {
+                extreme = value
+            } else if (extreme - value >= ELEVATION_THRESHOLD_M) {
+                gain += extreme - anchor
+                anchor = extreme
+                extreme = value
+                direction = -1
+            }
+            else -> if (value < extreme) {
+                extreme = value
+            } else if (value - extreme >= ELEVATION_THRESHOLD_M) {
+                loss += anchor - extreme
+                anchor = extreme
+                extreme = value
+                direction = 1
+            }
+        }
+    }
+    if (direction == 1) gain += extreme - anchor
+    if (direction == -1) loss += anchor - extreme
+    return gain to loss
+}

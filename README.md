@@ -4,8 +4,9 @@ Paceon is an independent, open-source Android app for recording and analysing ru
 hikes and workouts. It records GPS on the phone itself, keeps your data on the device, and needs no
 external fitness platform, wearable ecosystem or proprietary map key.
 
-> **Status:** early development (Phase 1 — foundation). The app builds and shows its navigation
-> shell; activity management, GPS recording and analytics are not implemented yet.
+> **Status:** early development (Phase 2 — local activity management). Manual activities, gym
+> workouts, activity history and details, and GPX import/export work; GPS recording, maps and
+> analytics are not implemented yet.
 > See [CHANGELOG.md](CHANGELOG.md).
 
 ## Building
@@ -37,8 +38,11 @@ Native Android, Kotlin, Jetpack Compose + Material 3, MVVM, Hilt for dependency 
 |---|---|
 | `app` | Entry point, navigation shell, Hilt root |
 | `core:designsystem` | Monochrome Material 3 theme (light/dark), shared components |
-| `core:model` | Pure-Kotlin domain types |
+| `core:model` | Pure-Kotlin domain types; per-activity-type metric table |
+| `core:common` | Pure-Kotlin statistics engine (distance, moving time, max speed, elevation), formatting, GPX parser/writer |
 | `core:database` | Room database, entities, DAOs; schemas exported to `core/database/schemas/` |
+| `core:data` | `ActivityRepository`: local source of truth, GPX import (keeps the original file) and export |
+| `feature:activities` | Activity list, details, manual create/edit (incl. gym sets), import/export UI |
 | `build-logic` | Gradle convention plugins shared by all modules |
 
 Further `core:*` and `feature:*` modules are added when the feature that needs them is built.
@@ -54,15 +58,22 @@ Key decisions:
 - **No Google Play Services dependency**: location will use the platform `LocationManager`,
   maps will use MapLibre with a configurable tile source.
 - **No cloud backup** of app data (`allowBackup=false`): GPS tracks are personal data.
+- **Only reliable metrics are shown**: each activity type lists the statistics it can report
+  (`ActivityType.metrics` in `core:model`); e.g. indoor activities never show elevation.
+- **Elevation gain/loss** uses a 5-sample moving average plus 3 m hysteresis, because raw GPS
+  altitude noise would otherwise inflate climbing.
+- **GPX import** validates coordinates, timestamps (present, not backwards, not in the future),
+  size (50 MB) and point count, and rejects DOCTYPEs (XXE / entity-expansion protection).
+  Imported activities are private by default; units are metric only for now.
 
 ## Dependencies
 
 | Dependency | Purpose | License |
 |---|---|---|
-| Android Gradle Plugin, AndroidX (Activity, Compose, Material 3, Navigation, Room) | Build, UI, persistence | Apache-2.0 |
+| Android Gradle Plugin, AndroidX (Activity, Compose, Material 3, Navigation, Room, Lifecycle, Hilt integration) | Build, UI, persistence | Apache-2.0 |
 | Kotlin, kotlinx.serialization, KSP | Language, route serialization, annotation processing | Apache-2.0 |
 | Dagger Hilt | Dependency injection | Apache-2.0 |
-| Material Symbols (navigation icons, `app/src/main/res/drawable/ic_nav_*`) | Icons | Apache-2.0 |
+| Material Symbols / Material Icons (`ic_nav_*` in `app`, action icons in `feature/activities`) | Icons | Apache-2.0 |
 | JUnit 4 | Tests | EPL-1.0 |
 
 ## Contributing

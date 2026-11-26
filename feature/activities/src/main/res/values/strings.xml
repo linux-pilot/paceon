@@ -1,0 +1,75 @@
+<resources>
+    <string name="activities_title">Activities</string>
+    <string name="activities_empty_title">No activities yet</string>
+    <string name="activities_empty_message">Add an activity manually or import a GPX file.</string>
+    <string name="import_gpx">Import GPX</string>
+    <string name="add_activity">Add activity</string>
+    <string name="imported_activity">Imported activity</string>
+    <string name="import_failed">Import failed</string>
+
+    <string name="navigate_back">Back</string>
+    <string name="edit">Edit</string>
+    <string name="delete">Delete</string>
+    <string name="cancel">Cancel</string>
+    <string name="ok">OK</string>
+    <string name="save">Save</string>
+    <string name="delete_title">Delete activity?</string>
+    <string name="delete_message">This removes the activity and its GPS track from this device. It cannot be undone.</string>
+    <string name="export_gpx">Export GPX</string>
+    <string name="export_done">GPX file saved</string>
+    <string name="export_failed">Export failed</string>
+    <string name="imported_note">Imported from a GPX file. The original file is kept on this device.</string>
+
+    <string name="stat_distance">Distance</string>
+    <string name="stat_moving_time">Moving time</string>
+    <string name="stat_elapsed_time">Elapsed time</string>
+    <string name="stat_avg_pace">Avg pace</string>
+    <string name="stat_avg_speed">Avg speed</string>
+    <string name="stat_max_speed">Max speed</string>
+    <string name="stat_elev_gain">Elevation gain</string>
+    <string name="stat_elev_loss">Elevation loss</string>
+
+    <string name="gym_sets">Sets</string>
+    <string name="gym_set_weighted">%1$d × %2$s kg</string>
+    <plurals name="gym_set_reps">
+        <item quantity="one">%d rep</item>
+        <item quantity="other">%d reps</item>
+    </plurals>
+
+    <string name="new_activity">New activity</string>
+    <string name="edit_activity">Edit activity</string>
+    <string name="field_type">Activity type</string>
+    <string name="field_title">Title</string>
+    <string name="field_start">Start</string>
+    <string name="field_duration">Duration</string>
+    <string name="field_hours">Hours</string>
+    <string name="field_minutes">Minutes</string>
+    <string name="field_seconds">Seconds</string>
+    <string name="field_distance">Distance (km)</string>
+    <string name="field_elevation_gain">Elevation gain (m)</string>
+    <string name="field_description">Description</string>
+    <string name="field_notes">Workout notes</string>
+    <string name="field_visibility">Visibility</string>
+    <string name="visibility_hint">Applies once activities sync to a Paceon server.</string>
+    <string name="field_exercise">Exercise</string>
+    <string name="field_reps">Reps</string>
+    <string name="field_weight">kg</string>
+    <string name="add_set">Add set</string>
+    <string name="remove_set">Remove set</string>
+    <string name="error_duration">Enter a duration</string>
+    <string name="error_number">Enter a valid number</string>
+
+    <string name="type_run">Run</string>
+    <string name="type_ride">Ride</string>
+    <string name="type_walk">Walk</string>
+    <string name="type_hike">Hike</string>
+    <string name="type_swim">Swim</string>
+    <string name="type_indoor_run">Indoor run</string>
+    <string name="type_indoor_ride">Indoor ride</string>
+    <string name="type_gym">Gym workout</string>
+    <string name="type_custom">Other</string>
+
+    <string name="visibility_public">Everyone</string>
+    <string name="visibility_followers">Followers</string>
+    <string name="visibility_private">Only me</string>
+</resources>

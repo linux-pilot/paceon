@@ -11,8 +11,6 @@
     <string name="home_empty_message">Your weekly totals will appear here once you have activities.</string>
     <string name="record_empty_title">Recording not available yet</string>
     <string name="record_empty_message">GPS recording is under development and not part of this build.</string>
-    <string name="activities_empty_title">No activities yet</string>
-    <string name="activities_empty_message">Recorded, manual and imported activities will appear here.</string>
     <string name="analytics_empty_title">No statistics yet</string>
     <string name="analytics_empty_message">Trends and personal records are calculated from your activities.</string>
     <string name="settings_empty_title">Nothing to configure yet</string>

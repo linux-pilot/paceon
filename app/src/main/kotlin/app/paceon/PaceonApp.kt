@@ -2,6 +2,7 @@ package app.paceon
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -21,11 +22,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import app.paceon.core.designsystem.EmptyState
+import app.paceon.feature.activities.ActivitiesGraph
+import app.paceon.feature.activities.activitiesGraph
 import kotlinx.serialization.Serializable
 
 @Serializable data object HomeRoute
 @Serializable data object RecordRoute
-@Serializable data object ActivitiesRoute
 @Serializable data object AnalyticsRoute
 @Serializable data object SettingsRoute
 
@@ -36,7 +38,7 @@ private enum class TopLevelDestination(
 ) {
     HOME(HomeRoute, R.string.nav_home, R.drawable.ic_nav_home),
     RECORD(RecordRoute, R.string.nav_record, R.drawable.ic_nav_record),
-    ACTIVITIES(ActivitiesRoute, R.string.nav_activities, R.drawable.ic_nav_activities),
+    ACTIVITIES(ActivitiesGraph, R.string.nav_activities, R.drawable.ic_nav_activities),
     ANALYTICS(AnalyticsRoute, R.string.nav_analytics, R.drawable.ic_nav_analytics),
     SETTINGS(SettingsRoute, R.string.nav_settings, R.drawable.ic_nav_settings),
 }
@@ -67,10 +69,15 @@ fun PaceonApp() {
             }
         },
     ) { innerPadding ->
-        NavHost(navController, startDestination = HomeRoute, modifier = Modifier.padding(innerPadding)) {
+        // Feature screens have their own Scaffold/TopAppBar: consumed insets keep them from padding twice.
+        NavHost(
+            navController,
+            startDestination = HomeRoute,
+            modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
+        ) {
             composable<HomeRoute> { Placeholder(R.string.home_empty_title, R.string.home_empty_message) }
             composable<RecordRoute> { Placeholder(R.string.record_empty_title, R.string.record_empty_message) }
-            composable<ActivitiesRoute> { Placeholder(R.string.activities_empty_title, R.string.activities_empty_message) }
+            activitiesGraph(navController)
             composable<AnalyticsRoute> { Placeholder(R.string.analytics_empty_title, R.string.analytics_empty_message) }
             composable<SettingsRoute> { Placeholder(R.string.settings_empty_title, R.string.settings_empty_message) }
         }

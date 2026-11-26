@@ -9,3 +9,21 @@ enum class Visibility { PUBLIC, FOLLOWERS, PRIVATE }
 
 /** How an activity entered the app. */
 enum class ActivitySource { RECORDED, MANUAL, IMPORTED }
+
+/** Statistics an activity type can report reliably, beyond duration which every type has (CLAUDE.md §5). */
+enum class Metric { DISTANCE, PACE, SPEED, MAX_SPEED, ELEVATION }
+
+val ActivityType.metrics: Set<Metric>
+    get() = when (this) {
+        ActivityType.RUN -> setOf(Metric.DISTANCE, Metric.PACE, Metric.MAX_SPEED, Metric.ELEVATION)
+        ActivityType.RIDE -> setOf(Metric.DISTANCE, Metric.SPEED, Metric.MAX_SPEED, Metric.ELEVATION)
+        ActivityType.WALK, ActivityType.HIKE -> setOf(Metric.DISTANCE, Metric.PACE, Metric.ELEVATION)
+        // Pool and indoor distances come from the user or a machine: no GPS speed or elevation.
+        ActivityType.SWIM, ActivityType.INDOOR_RUN -> setOf(Metric.DISTANCE, Metric.PACE)
+        ActivityType.INDOOR_RIDE -> setOf(Metric.DISTANCE, Metric.SPEED)
+        ActivityType.CUSTOM -> setOf(Metric.DISTANCE)
+        ActivityType.GYM -> emptySet()
+    }
+
+/** Distance a pace refers to: swimmers use time per 100 m, everyone else time per km. */
+val ActivityType.paceDistanceM: Int get() = if (this == ActivityType.SWIM) 100 else 1000

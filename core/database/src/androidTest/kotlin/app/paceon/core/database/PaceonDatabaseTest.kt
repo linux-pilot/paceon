@@ -30,18 +30,25 @@ class PaceonDatabaseTest {
     fun tearDown() = db.close()
 
     @Test
-    fun activitiesOrderedNewestFirst_andDeleteCascadesToTrackPoints() = runBlocking {
+    fun activitiesOrderedNewestFirst_editKeepsChildren_deleteCascades() = runBlocking {
         db.activityDao().upsert(activity("old", startTime = 1_000))
         db.activityDao().upsert(activity("new", startTime = 2_000))
         db.trackPointDao().insertAll(listOf(point("old", 1), point("old", 0)))
+        db.gymSetDao().insertAll(listOf(GymSetEntity("old", 0, "Squat", 5, 100.0)))
 
         assertEquals(listOf("new", "old"), db.activityDao().observeAll().first().map { it.id })
         assertEquals(listOf(0, 1), db.trackPointDao().getForActivity("old").map { it.seq })
+
+        db.activityDao().upsert(activity("old", startTime = 1_000).copy(title = "edited"))
+        assertEquals("edited", db.activityDao().getById("old")?.title)
+        assertTrue(db.trackPointDao().hasPoints("old"))
+        assertEquals(1, db.gymSetDao().getForActivity("old").size)
 
         db.activityDao().deleteById("old")
 
         assertNull(db.activityDao().getById("old"))
         assertTrue(db.trackPointDao().getForActivity("old").isEmpty())
+        assertTrue(db.gymSetDao().getForActivity("old").isEmpty())
     }
 
     private fun activity(id: String, startTime: Long) = ActivityEntity(

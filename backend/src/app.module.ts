@@ -1,0 +1,37 @@
+import { Module } from '@nestjs/common';
+import { JwtModule } from '@nestjs/jwt';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { MeController, UsersController } from './account/account.controller.js';
+import { AccountService } from './account/account.service.js';
+import { ActivitiesController } from './activities/activities.controller.js';
+import { ActivitiesService } from './activities/activities.service.js';
+import { AuthController } from './auth/auth.controller.js';
+import { AuthService } from './auth/auth.service.js';
+import { AuthGuard } from './common.js';
+import { config } from './config.js';
+import { entities } from './entities.js';
+import { MailService } from './mail.service.js';
+import { Init1764000000000 } from './migrations/1764000000000-init.js';
+
+@Module({
+  imports: [
+    TypeOrmModule.forRootAsync({
+      useFactory: () => ({
+        type: 'postgres',
+        url: config().databaseUrl,
+        entities,
+        migrations: [Init1764000000000],
+        migrationsRun: true,
+        synchronize: false,
+      }),
+    }),
+    JwtModule.registerAsync({
+      useFactory: () => ({ secret: config().jwtSecret, verifyOptions: { algorithms: ['HS256'] }, signOptions: { algorithm: 'HS256' } }),
+    }),
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 10 }]),
+  ],
+  controllers: [AuthController, MeController, UsersController, ActivitiesController],
+  providers: [AuthService, AccountService, ActivitiesService, MailService, AuthGuard],
+})
+export class AppModule {}

@@ -1,0 +1,79 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { STATUS_CODES } from 'node:http';
+import {
+  CanActivate,
+  createParamDecorator,
+  ExecutionContext,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  ParseUUIDPipe,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { DataSource } from 'typeorm';
+
+export type ErrorCode =
+  | 'EMAIL_TAKEN'
+  | 'USERNAME_TAKEN'
+  | 'INVALID_CREDENTIALS'
+  | 'EMAIL_NOT_VERIFIED'
+  | 'INVALID_TOKEN'
+  | 'VERSION_CONFLICT'
+  | 'ACTIVITY_DELETED'
+  | 'VALIDATION_FAILED';
+
+/** Nest's error shape plus the machine-readable `code` of docs/API.md. */
+export function apiError(status: number, code: ErrorCode, message: string, extra: object = {}): HttpException {
+  return new HttpException({ statusCode: status, error: STATUS_CODES[status], message, code, ...extra }, status);
+}
+
+export const notFound = () => new HttpException({ statusCode: 404, error: 'Not Found', message: 'Not found' }, 404);
+
+/** Malformed ids answer 404 like missing ones. */
+export const UuidParam = new ParseUUIDPipe({ errorHttpStatusCode: HttpStatus.NOT_FOUND });
+
+export const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
+export const randomToken = () => randomBytes(32).toString('base64url');
+
+/** Postgres unique_violation, optionally on a specific constraint. */
+export function isUniqueViolation(e: unknown, constraint?: string): boolean {
+  const err = e as { code?: string; constraint?: string; driverError?: { code?: string; constraint?: string } };
+  const d = err.driverError ?? err;
+  return d.code === '23505' && (!constraint || d.constraint === constraint);
+}
+
+export function parseLimit(raw: string | undefined, fallback: number, max: number): number {
+  if (raw === undefined || raw === '') return fallback;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1 || n > max) throw apiError(400, 'VALIDATION_FAILED', `limit must be an integer between 1 and ${max}`);
+  return n;
+}
+
+@Injectable()
+export class AuthGuard implements CanActivate {
+  constructor(
+    private readonly jwt: JwtService,
+    private readonly ds: DataSource,
+  ) {}
+
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
+    const req = ctx.switchToHttp().getRequest<{ headers: Record<string, string | undefined>; userId?: string }>();
+    const [scheme, token] = (req.headers.authorization ?? '').split(' ');
+    if (scheme !== 'Bearer' || !token) throw new UnauthorizedException();
+    let sub: string;
+    try {
+      sub = (await this.jwt.verifyAsync<{ sub: string }>(token)).sub;
+    } catch {
+      throw new UnauthorizedException();
+    }
+    // Access tokens outlive a deleted account by up to 15 min.
+    const rows: unknown[] = await this.ds.query('SELECT 1 FROM users WHERE id = $1', [sub]);
+    if (!rows.length) throw new UnauthorizedException();
+    req.userId = sub;
+    return true;
+  }
+}
+
+/** The authenticated user's id (requires `AuthGuard`). */
+export const UserId = createParamDecorator((_: unknown, ctx: ExecutionContext) => ctx.switchToHttp().getRequest<{ userId: string }>().userId);

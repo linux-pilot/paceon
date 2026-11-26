@@ -25,9 +25,12 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:data"))
     implementation(project(":core:designsystem"))
     implementation(project(":feature:activities"))
     implementation(project(":feature:analytics"))
+    implementation(project(":feature:auth"))
+    implementation(project(":feature:profile"))
     implementation(project(":feature:recording"))
     implementation(project(":feature:settings"))
     implementation(libs.androidx.activity.compose)

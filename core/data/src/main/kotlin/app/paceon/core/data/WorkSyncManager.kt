@@ -1,0 +1,108 @@
+package app.paceon.core.data
+
+import android.content.Context
+import androidx.datastore.preferences.preferencesDataStore
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.await
+import app.paceon.core.network.SessionProvider
+import dagger.Binds
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.util.concurrent.TimeUnit
+import javax.inject.Inject
+import javax.inject.Provider
+import javax.inject.Singleton
+
+private const val SYNC_NOW = "sync"
+private const val SYNC_PERIODIC = "sync-periodic"
+
+private val Context.syncDataStore by preferencesDataStore(name = "sync")
+
+/** Runs [SyncEngine] in WorkManager: on request, and every 6 h while signed in. */
+@Singleton
+internal class WorkSyncManager @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val sessions: SessionProvider,
+    store: SyncStore,
+    // Provider: the engine (and the API behind it) is only built when needed and cannot form a cycle.
+    private val engine: Provider<SyncEngine>,
+) : SyncManager {
+    private val workManager by lazy { WorkManager.getInstance(context) }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+
+    override val status: StateFlow<SyncStatus> = combine(
+        store.outcome,
+        workManager.getWorkInfosForUniqueWorkFlow(SYNC_NOW),
+        workManager.getWorkInfosForUniqueWorkFlow(SYNC_PERIODIC),
+    ) { outcome, now, periodic ->
+        outcome.copy(running = (now + periodic).any { it.state == WorkInfo.State.RUNNING })
+    }.stateIn(scope, SharingStarted.Eagerly, SyncStatus())
+
+    init {
+        scope.launch {
+            sessions.session.map { it != null }.distinctUntilChanged().collect { signedIn ->
+                if (!signedIn) return@collect
+                workManager.enqueueUniquePeriodicWork(
+                    SYNC_PERIODIC,
+                    ExistingPeriodicWorkPolicy.KEEP,
+                    PeriodicWorkRequestBuilder<SyncWorker>(6, TimeUnit.HOURS).setConstraints(constraints).build(),
+                )
+                requestSync() // after login and on app start
+            }
+        }
+    }
+
+    override fun requestSync() {
+        if (sessions.session.value == null) return
+        // Append: a change made while a run is in progress gets a run of its own afterwards.
+        workManager.enqueueUniqueWork(
+            SYNC_NOW,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            OneTimeWorkRequestBuilder<SyncWorker>()
+                .setConstraints(constraints)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .build(),
+        )
+    }
+
+    override suspend fun onLoggedOut() {
+        workManager.cancelUniqueWork(SYNC_NOW).await()
+        workManager.cancelUniqueWork(SYNC_PERIODIC).await()
+        engine.get().resetAfterLogout() // waits for a run that is still stopping
+    }
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+internal abstract class SyncModule {
+    @Binds
+    abstract fun syncManager(impl: WorkSyncManager): SyncManager
+
+    companion object {
+        @Provides
+        @Singleton
+        fun syncStore(@ApplicationContext context: Context): SyncStore = SyncStore(context.syncDataStore)
+    }
+}

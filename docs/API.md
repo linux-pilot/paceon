@@ -1,0 +1,125 @@
+# Paceon API v1
+
+REST + JSON (camelCase), served by `backend/` (NestJS). The generated OpenAPI document is served at
+`/api/docs` and committed as `docs/openapi.json`. Times are epoch milliseconds UTC; units are SI.
+Enums use the Android names: `ActivityType` (RUN, RIDE, WALK, HIKE, SWIM, INDOOR_RUN, INDOOR_RIDE,
+GYM, CUSTOM), `Visibility` (PUBLIC, FOLLOWERS, PRIVATE), `ActivitySource` (RECORDED, MANUAL, IMPORTED).
+
+Errors use Nest's shape plus a machine-readable `code`:
+`{ "statusCode": 409, "error": "Conflict", "message": "…", "code": "EMAIL_TAKEN" }`.
+Codes: `EMAIL_TAKEN`, `USERNAME_TAKEN`, `INVALID_CREDENTIALS`, `EMAIL_NOT_VERIFIED`, `INVALID_TOKEN`,
+`VERSION_CONFLICT`, `ACTIVITY_DELETED`, `VALIDATION_FAILED`.
+
+## Authentication
+
+Email + password (argon2id). Access token: JWT, 15 min. Refresh token: opaque random 256 bit,
+stored hashed, rotated on every use; reusing a rotated token revokes the whole session (token
+family). Auth endpoints are rate limited (10 requests/min/IP). Everything except `/auth/*` needs
+`Authorization: Bearer <accessToken>`.
+
+| Method | Path | Body | Result |
+|---|---|---|---|
+| POST | `/api/v1/auth/register` | `{email, username, password}` | 201 `{}`; sends a verification mail. 409 `EMAIL_TAKEN` / `USERNAME_TAKEN` |
+| GET | `/api/v1/auth/verify-email?token=` | — | HTML page (verified / link expired) |
+| POST | `/api/v1/auth/verify-email/resend` | `{email}` | 202 always (no account enumeration) |
+| POST | `/api/v1/auth/login` | `{email, password}` | 200 `TokenPair`; 401 `INVALID_CREDENTIALS`; 403 `EMAIL_NOT_VERIFIED` |
+| POST | `/api/v1/auth/refresh` | `{refreshToken}` | 200 `TokenPair`; 401 `INVALID_TOKEN` |
+| POST | `/api/v1/auth/logout` | `{refreshToken}` | 204 |
+| POST | `/api/v1/auth/password-reset` | `{email}` | 202 always; mails a link |
+| GET/POST | `/api/v1/auth/password-reset?token=` | form `password` | HTML form / result; a reset revokes all sessions |
+
+`TokenPair = {accessToken, refreshToken, accessExpiresAt}`.
+Validation: `username` `^[a-z0-9_]{3,30}$`, `password` 10–128 characters, email ≤ 254.
+Mail links point to `${PUBLIC_BASE_URL}`; verification links live 24 h, reset links 1 h.
+
+## Account and profile
+
+`Me = {id, email, username, displayName, bio, hasPhoto, profileVisibility, defaultActivityVisibility, hideStartFinishM, createdAt}`
+
+| Method | Path | Body | Result |
+|---|---|---|---|
+| GET | `/api/v1/me` | — | `Me` |
+| PATCH | `/api/v1/me` | any of `{username, displayName (≤50), bio (≤300), profileVisibility, defaultActivityVisibility, hideStartFinishM (0–1000)}` | `Me`; 409 `USERNAME_TAKEN` |
+| PUT | `/api/v1/me/photo` | raw `image/jpeg`, ≤ 1 MB | 204 |
+| DELETE | `/api/v1/me/photo` | — | 204 |
+| DELETE | `/api/v1/me` | `{password}` | 204; deletes the account and all its data; 401 `INVALID_CREDENTIALS` |
+| GET | `/api/v1/me/export` | — | `application/zip`: `account.json` (Me + privacy zones), `activities.json` (all activities with gym sets), `gpx/<activityId>.gpx` (raw tracks) |
+| GET | `/api/v1/me/privacy-zones` | — | `[PrivacyZone]` |
+| POST | `/api/v1/me/privacy-zones` | `{lat, lon, radiusM (100–2000)}` | `PrivacyZone` (at most 10 per user) |
+| DELETE | `/api/v1/me/privacy-zones/{id}` | — | 204 |
+| GET | `/api/v1/users/{userId}` | — | `{id, username, displayName, bio, hasPhoto, restricted}`; when the profile is not visible to the caller only `{id, username, restricted: true}` |
+| GET | `/api/v1/users/{userId}/photo` | — | `image/jpeg`; 404 when absent or not visible |
+| GET | `/api/v1/users/{userId}/activities?cursor=&limit=` | — | `{items: [ActivityDto], nextCursor}`, newest first, only activities visible to the caller |
+
+`PrivacyZone = {id, lat, lon, radiusM}`.
+
+## Privacy rules (enforced by the server, never by clients)
+
+- Visibility for a non-owner: `PUBLIC` is visible to every signed-in user; `FOLLOWERS` and
+  `PRIVATE` are visible to the owner only until follows exist (Phase 6). A `PRIVATE` or
+  `FOLLOWERS` profile hides the profile details and all activities from others.
+- An activity that is not visible answers 404, exactly like a missing one.
+- Tracks for non-owners are filtered before they leave the API: points within the owner's
+  `hideStartFinishM` of the first and of the last point are removed, points inside any of the
+  owner's privacy zones are removed (PostGIS `ST_DWithin`), and accuracy/speed fields are dropped.
+  Owners always get their raw track.
+
+## Activities and synchronization
+
+The client generates activity ids (UUID); the server never invents ids, so retries are idempotent.
+
+```text
+ActivityDto     = {id, type, title, description, startTime, zoneId, distanceM?, movingTimeS, elapsedTimeS,
+                   elevGainM?, elevLossM?, maxSpeedMps?, visibility, source, gymSets: [GymSetDto], updatedAt}
+GymSetDto       = {setIndex, exercise, reps, weightKg?}
+TrackPointDto   = {time, lat, lon, alt?, hAccuracy?, vAccuracy?, speed?, segment}
+RemoteActivity  = {id, version, deleted, hasTrack, activity: ActivityDto?}   (activity is null when deleted)
+```
+
+`updatedAt` is the client's time of the last edit and decides conflicts (last writer wins).
+`version` is the server's revision counter of that activity.
+
+| Method | Path | Body | Result |
+|---|---|---|---|
+| PUT | `/api/v1/activities/{id}` | `{activity: ActivityDto, baseVersion: number?, points: [TrackPointDto]?}` | 200 `{id, version}` |
+| DELETE | `/api/v1/activities/{id}` | — | 204, idempotent (keeps a tombstone; deleting it again is 204); 404 for an unknown id |
+| GET | `/api/v1/activities/{id}` | — | `ActivityDto` (owner or visible) else 404 |
+| GET | `/api/v1/activities/{id}/track` | — | `[TrackPointDto]`: raw for the owner, filtered for others, 404 when not visible |
+| GET | `/api/v1/sync/changes?cursor=&limit=` | — | `{items: [RemoteActivity], nextCursor, hasMore}`: the caller's own activities changed after `cursor`, oldest change first; `limit` ≤ 500 (default 200); no cursor = everything |
+
+PUT rules:
+- Unknown id → created with version 1. `points` are stored when given (validated like an import:
+  coordinates in range, times present and not backwards, ≤ 500 000 points; request body ≤ 50 MB).
+- Known id of the caller and `baseVersion == version` → metadata and gym sets replaced, version + 1.
+  A stored track is immutable: `points` are ignored once a track exists, stored if none yet.
+- Known id and `baseVersion` missing or different → 409 `VERSION_CONFLICT` with
+  `{code, server: RemoteActivity}`; the client resolves by `updatedAt` (newer wins): if its copy is
+  newer it repeats the PUT with `baseVersion = server.version`, otherwise it takes the server copy.
+- Id deleted by its owner → 410 `ACTIVITY_DELETED`. Id owned by someone else → 404.
+- A retry whose content equals the server copy answers 200 with the current version even when
+  `baseVersion` is missing or stale (no needless conflict). A path id that differs from
+  `activity.id` is 400 `VALIDATION_FAILED`; a malformed UUID is 404.
+
+Limits not covered above: refresh tokens live 30 days from their last rotation; at most 10
+privacy zones (more → 400 `VALIDATION_FAILED`); `users/{id}/activities` takes `limit` ≤ 100
+(default 20); validation messages are one string joined with `; `. New accounts start with a
+PUBLIC profile, PRIVATE default activity visibility and `hideStartFinishM` 200.
+
+## Android sync semantics (client contract)
+
+- Room v6: `activity.remote_version` (null = never uploaded) and `activity.dirty` (1 = local change
+  not yet acknowledged); table `pending_deletion(activity_id)`.
+- Saving, editing, importing and finishing a recording set `dirty = 1` and `updated_at = now`.
+  The activity still being recorded is never synced.
+- Push: dirty activities are PUT with `baseVersion = remote_version`, with points only when
+  `remote_version` is null. On 200 the row stores `remote_version = version` and becomes
+  `dirty = 0` only if `updated_at` is unchanged since it was read (an edit made meanwhile stays
+  dirty and is pushed against the new version). Pending
+  deletions are DELETEd (204 or 404 clears them).
+- Pull: changes after the stored cursor; deleted → removed locally; unknown → inserted clean, its
+  track fetched and best efforts computed; known and clean → metadata updated; known and dirty →
+  kept (the next push resolves it by `updatedAt`). The cursor is saved after every page.
+- Sync runs in WorkManager (network required): after login, after local changes, on app start,
+  every 6 h, and on "Sync now". Only while signed in.
+- Logout keeps local activities; they become `dirty = 1, remote_version = null`, the cursor and
+  pending deletions are cleared.

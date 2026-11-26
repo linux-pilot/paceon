@@ -19,6 +19,7 @@ import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import app.paceon.feature.activities.ActivitiesGraph
 import app.paceon.feature.activities.activitiesGraph
@@ -27,10 +28,18 @@ import app.paceon.feature.analytics.AnalyticsRoute
 import app.paceon.feature.analytics.HomeRoute
 import app.paceon.feature.analytics.analyticsScreen
 import app.paceon.feature.analytics.homeScreen
+import app.paceon.feature.auth.AuthGraph
+import app.paceon.feature.auth.authGraph
+import app.paceon.feature.profile.ProfileRoute
+import app.paceon.feature.profile.profileScreens
 import app.paceon.feature.recording.RecordRoute
 import app.paceon.feature.recording.recordScreen
 import app.paceon.feature.settings.SettingsRoute
 import app.paceon.feature.settings.settingsScreen
+import kotlinx.serialization.Serializable
+
+/** Settings plus the account screens pushed from it, so the Settings tab stays selected on them. */
+@Serializable private data object SettingsGraph
 
 private enum class TopLevelDestination(
     val route: Any,
@@ -41,7 +50,7 @@ private enum class TopLevelDestination(
     RECORD(RecordRoute, R.string.nav_record, R.drawable.ic_nav_record),
     ACTIVITIES(ActivitiesGraph, R.string.nav_activities, R.drawable.ic_nav_activities),
     ANALYTICS(AnalyticsRoute, R.string.nav_analytics, R.drawable.ic_nav_analytics),
-    SETTINGS(SettingsRoute, R.string.nav_settings, R.drawable.ic_nav_settings),
+    SETTINGS(SettingsGraph, R.string.nav_settings, R.drawable.ic_nav_settings),
 }
 
 @Composable
@@ -87,7 +96,14 @@ fun PaceonApp() {
             recordScreen(onFinished = openActivity)
             activitiesGraph(navController)
             analyticsScreen(onOpenActivity = openActivity)
-            settingsScreen()
+            navigation<SettingsGraph>(startDestination = SettingsRoute) {
+                settingsScreen(
+                    onSignIn = { navController.navigate(AuthGraph) },
+                    onOpenProfile = { navController.navigate(ProfileRoute) },
+                )
+                authGraph(navController, onSignedIn = { navController.popBackStack<AuthGraph>(inclusive = true) })
+                profileScreens(navController, onSignedOut = { navController.popBackStack<SettingsRoute>(inclusive = false) })
+            }
         }
     }
 }

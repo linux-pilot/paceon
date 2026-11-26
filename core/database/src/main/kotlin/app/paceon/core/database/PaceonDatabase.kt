@@ -15,9 +15,9 @@ import javax.inject.Singleton
 @Database(
     entities = [
         ActivityEntity::class, TrackPointEntity::class, GymSetEntity::class, RecordingSessionEntity::class,
-        BestEffortEntity::class, PlannedWorkoutEntity::class,
+        BestEffortEntity::class, PlannedWorkoutEntity::class, PendingDeletionEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
     autoMigrations = [
         // v2: gym_set table, activity.original_file, nullable track_point.h_accuracy (imports).
@@ -28,6 +28,8 @@ import javax.inject.Singleton
         AutoMigration(from = 3, to = 4),
         // v5: planned_workout table (training calendar).
         AutoMigration(from = 4, to = 5),
+        // v6: activity.remote_version/dirty and pending_deletion (server sync); existing rows are uploaded once.
+        AutoMigration(from = 5, to = 6),
     ],
 )
 abstract class PaceonDatabase : RoomDatabase() {
@@ -37,6 +39,7 @@ abstract class PaceonDatabase : RoomDatabase() {
     abstract fun recordingSessionDao(): RecordingSessionDao
     abstract fun bestEffortDao(): BestEffortDao
     abstract fun plannedWorkoutDao(): PlannedWorkoutDao
+    abstract fun pendingDeletionDao(): PendingDeletionDao
 }
 
 @Module

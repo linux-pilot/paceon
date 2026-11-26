@@ -11,6 +11,7 @@ import app.paceon.core.common.MAX_FIX_ACCURACY_M
 import app.paceon.core.common.RecordingTrack
 import app.paceon.core.common.computeStats
 import app.paceon.core.data.SettingsRepository
+import app.paceon.core.data.SyncManager
 import app.paceon.core.data.bestEffortRows
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.PaceonDatabase
@@ -101,6 +102,7 @@ class Recorder @Inject constructor(
     private val db: PaceonDatabase,
     private val locationSource: LocationSource,
     private val settings: SettingsRepository,
+    private val sync: SyncManager,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow<RecordingState>(RecordingState.Loading)
@@ -137,6 +139,7 @@ class Recorder @Inject constructor(
                 if (_state.value != RecordingState.Idle) return@launch
                 val now = System.currentTimeMillis()
                 val id = UUID.randomUUID().toString()
+                val visibility = settings.defaultActivityVisibility.first()
                 db.withTransaction {
                     db.activityDao().upsert(
                         ActivityEntity(
@@ -151,7 +154,7 @@ class Recorder @Inject constructor(
                             elevGainM = null,
                             elevLossM = null,
                             maxSpeedMps = null,
-                            visibility = Visibility.PRIVATE,
+                            visibility = visibility,
                             source = ActivitySource.RECORDED,
                             createdAt = now,
                             updatedAt = now,
@@ -227,6 +230,7 @@ class Recorder @Inject constructor(
                             elevLossM = stats.elevLossM,
                             maxSpeedMps = stats.maxSpeedMps,
                             updatedAt = now,
+                            dirty = true,
                         ),
                     )
                     db.bestEffortDao().insertAll(efforts)
@@ -239,6 +243,7 @@ class Recorder @Inject constructor(
             buffer.clear()
             track = null
             _state.value = RecordingState.Idle
+            if (save) sync.requestSync()
             a.activityId.takeIf { save }
         }
     }.await()

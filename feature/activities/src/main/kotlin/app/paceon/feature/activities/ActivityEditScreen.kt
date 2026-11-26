@@ -47,6 +47,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import app.paceon.core.data.ActivityRepository
+import app.paceon.core.data.SettingsRepository
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.GymSetEntity
 import app.paceon.core.designsystem.labelRes
@@ -56,6 +57,7 @@ import app.paceon.core.model.Metric
 import app.paceon.core.model.Visibility
 import app.paceon.core.model.metrics
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -113,6 +115,7 @@ internal fun Double.plain(): String = toBigDecimal().stripTrailingZeros().toPlai
 internal class ActivityEditViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: ActivityRepository,
+    private val settings: SettingsRepository,
 ) : ViewModel() {
     private val editId = savedStateHandle.toRoute<ActivityEditRoute>().id
     private var existing: ActivityEntity? = null
@@ -136,7 +139,8 @@ internal class ActivityEditViewModel @Inject constructor(
             val activity = editId?.let { repository.getActivity(it) }
             existing = activity
             isManual = activity == null || activity.source == ActivitySource.MANUAL
-            form = activity?.toForm(repository.getGymSets(activity.id)) ?: ActivityForm()
+            form = activity?.toForm(repository.getGymSets(activity.id))
+                ?: ActivityForm(visibility = settings.defaultActivityVisibility.first())
         }
     }
 

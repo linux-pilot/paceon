@@ -35,4 +35,8 @@ data class ActivityEntity(
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
     /** Copy of the imported file as received, relative to the app's files dir, so no source data is lost. */
     @ColumnInfo(name = "original_file") val originalFile: String? = null,
+    /** Server revision this copy is based on; null = never uploaded (docs/API.md, Android sync semantics). */
+    @ColumnInfo(name = "remote_version") val remoteVersion: Long? = null,
+    /** A local change the server has not acknowledged yet. */
+    @ColumnInfo(defaultValue = "1") val dirty: Boolean = true,
 )

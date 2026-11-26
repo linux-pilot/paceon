@@ -1,0 +1,52 @@
+name: Backend
+
+on:
+  push:
+    branches: [main]
+    paths: ['backend/**', 'docs/API.md', '.github/workflows/backend.yml']
+  pull_request:
+    paths: ['backend/**', 'docs/API.md', '.github/workflows/backend.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      db:
+        image: postgis/postgis:16-3.5
+        env:
+          POSTGRES_USER: paceon
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: paceon
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U paceon -d paceon"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://paceon:ci-only-password@localhost:5432/paceon
+      JWT_SECRET: ci-only-jwt-secret-not-used-anywhere-else
+      PUBLIC_BASE_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npm run test:e2e
+      # docs/openapi.json is generated; a stale copy fails the build.
+      - name: OpenAPI document committed
+        run: |
+          npm run openapi
+          git diff --exit-code ../docs/openapi.json || { echo "::error::Run npm run openapi and commit docs/openapi.json"; exit 1; }

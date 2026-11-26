@@ -4,6 +4,8 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.paceon.core.data.SettingsRepository
+import app.paceon.core.data.SyncManager
+import app.paceon.core.data.SyncStatus
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.PaceonDatabase
 import app.paceon.core.database.RecordingSessionEntity
@@ -13,6 +15,7 @@ import app.paceon.core.model.ActivityType
 import app.paceon.core.model.RecordingStatus
 import app.paceon.core.model.TrackPoint
 import app.paceon.core.model.Visibility
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -49,7 +52,13 @@ class RecorderTest {
         }
         db.trackPointDao().insertAll(points.mapIndexed { seq, p -> p.toEntity("run", seq) })
 
-        val recorder = Recorder(context, db, LocationSource(context), SettingsRepository(context))
+        var syncRequests = 0
+        val sync = object : SyncManager {
+            override val status = MutableStateFlow(SyncStatus())
+            override fun requestSync() { syncRequests++ }
+            override suspend fun onLoggedOut() = Unit
+        }
+        val recorder = Recorder(context, db, LocationSource(context), SettingsRepository(context), sync)
         val restored = recorder.state.first { it != RecordingState.Loading } as RecordingState.Active
 
         assertTrue(restored.paused)
@@ -61,6 +70,7 @@ class RecorderTest {
 
         assertNull(db.recordingSessionDao().get())
         assertEquals(RecordingState.Idle, recorder.state.value)
+        assertEquals("a finished recording is uploaded", 1, syncRequests)
         val saved = db.activityDao().getById("run")!!
         assertEquals("elapsed time ignores the hour after the process died", 190L, saved.elapsedTimeS)
         assertEquals(540.0, saved.distanceM!!, 1.0)

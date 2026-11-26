@@ -29,6 +29,24 @@ interface ActivityDao {
     /** Track points and gym sets are removed by the foreign-key cascade. */
     @Query("DELETE FROM activity WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    /** Local changes to upload; the activity still being recorded is excluded. */
+    @Query("SELECT id FROM activity WHERE dirty = 1 AND id NOT IN (SELECT activity_id FROM recording_session)")
+    suspend fun getDirtyIds(): List<String>
+
+    /**
+     * The server stored the copy last edited at [sentUpdatedAt] as [version]. It only becomes clean when
+     * it was not edited meanwhile; the version is kept either way so the next push is not a conflict.
+     */
+    @Query(
+        """UPDATE activity SET remote_version = :version,
+           dirty = CASE WHEN updated_at = :sentUpdatedAt THEN 0 ELSE dirty END WHERE id = :id""",
+    )
+    suspend fun markSynced(id: String, version: Long, sentUpdatedAt: Long)
+
+    /** After logout: everything is uploaded again to whichever account signs in next. */
+    @Query("UPDATE activity SET dirty = 1, remote_version = NULL")
+    suspend fun resetSyncState()
 }
 
 @Dao
@@ -38,6 +56,24 @@ interface TrackPointDao {
 
     @Query("SELECT * FROM track_point WHERE activity_id = :activityId ORDER BY seq")
     suspend fun getForActivity(activityId: String): List<TrackPointEntity>
+}
+
+@Dao
+interface PendingDeletionDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(deletion: PendingDeletionEntity)
+
+    @Query("SELECT activity_id FROM pending_deletion")
+    suspend fun getAll(): List<String>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM pending_deletion WHERE activity_id = :id)")
+    suspend fun contains(id: String): Boolean
+
+    @Query("DELETE FROM pending_deletion WHERE activity_id = :id")
+    suspend fun delete(id: String)
+
+    @Query("DELETE FROM pending_deletion")
+    suspend fun deleteAll()
 }
 
 @Dao

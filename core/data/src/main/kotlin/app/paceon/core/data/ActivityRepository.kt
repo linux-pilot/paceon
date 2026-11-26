@@ -14,15 +14,16 @@ import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.BestEffortEntity
 import app.paceon.core.database.GymSetEntity
 import app.paceon.core.database.PaceonDatabase
+import app.paceon.core.database.PendingDeletionEntity
 import app.paceon.core.database.PlannedWorkoutEntity
 import app.paceon.core.database.toEntity
 import app.paceon.core.database.toModel
 import app.paceon.core.model.ActivitySource
-import app.paceon.core.model.Visibility
 import app.paceon.core.model.TrackPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -41,12 +42,15 @@ private const val MAX_IMPORT_BYTES = 50L * 1024 * 1024
 class ActivityRepository @Inject constructor(
     private val db: PaceonDatabase,
     @param:ApplicationContext private val context: Context,
+    private val sync: SyncManager,
+    private val settings: SettingsRepository,
 ) {
     private val activityDao = db.activityDao()
     private val trackPointDao = db.trackPointDao()
     private val gymSetDao = db.gymSetDao()
     private val bestEffortDao = db.bestEffortDao()
     private val plannedWorkoutDao = db.plannedWorkoutDao()
+    private val pendingDeletionDao = db.pendingDeletionDao()
 
     fun observeActivities(): Flow<List<ActivityEntity>> = activityDao.observeAll()
 
@@ -70,11 +74,16 @@ class ActivityRepository @Inject constructor(
         }
     }
 
-    /** Inserts or updates [activity]; its gym sets are replaced by [gymSets]. */
-    suspend fun save(activity: ActivityEntity, gymSets: List<GymSetEntity>) = db.withTransaction {
-        activityDao.upsert(activity)
-        gymSetDao.deleteForActivity(activity.id)
-        gymSetDao.insertAll(gymSets)
+    /** Inserts or updates [activity] as a local change to upload; its gym sets are replaced by [gymSets]. */
+    suspend fun save(activity: ActivityEntity, gymSets: List<GymSetEntity>) {
+        db.withTransaction {
+            // The sync state is the database's: a copy loaded before a sync finished would carry a stale version.
+            val remoteVersion = activityDao.getById(activity.id)?.remoteVersion
+            activityDao.upsert(activity.copy(updatedAt = System.currentTimeMillis(), remoteVersion = remoteVersion, dirty = true))
+            gymSetDao.deleteForActivity(activity.id)
+            gymSetDao.insertAll(gymSets)
+        }
+        sync.requestSync()
     }
 
     fun observePlannedWorkouts(): Flow<List<PlannedWorkoutEntity>> = plannedWorkoutDao.observeAll()
@@ -86,9 +95,14 @@ class ActivityRepository @Inject constructor(
     suspend fun deletePlannedWorkout(id: String) = plannedWorkoutDao.deleteById(id)
 
     suspend fun delete(id: String) {
-        val original = activityDao.getById(id)?.originalFile
-        activityDao.deleteById(id)
-        original?.let { withContext(Dispatchers.IO) { File(context.filesDir, it).delete() } }
+        val activity = db.withTransaction {
+            activityDao.getById(id)?.also {
+                if (it.remoteVersion != null) pendingDeletionDao.insert(PendingDeletionEntity(id))
+                activityDao.deleteById(id)
+            }
+        }
+        if (activity?.remoteVersion != null) sync.requestSync()
+        activity?.originalFile?.let { withContext(Dispatchers.IO) { File(context.filesDir, it).delete() } }
     }
 
     /**
@@ -109,6 +123,7 @@ class ActivityRepository @Inject constructor(
         val (format, track) = parsed
         val (stats, efforts) = derived
         val now = System.currentTimeMillis()
+        val visibility = settings.defaultActivityVisibility.first()
         val originalPath = "originals/$id.${format.extension}"
         val originalFile = File(context.filesDir, originalPath)
         withContext(Dispatchers.IO) { originalFile.apply { parentFile?.mkdirs() }.writeBytes(bytes) }
@@ -127,7 +142,7 @@ class ActivityRepository @Inject constructor(
                         elevGainM = stats.elevGainM,
                         elevLossM = stats.elevLossM,
                         maxSpeedMps = stats.maxSpeedMps,
-                        visibility = Visibility.PRIVATE,
+                        visibility = visibility,
                         source = ActivitySource.IMPORTED,
                         createdAt = now,
                         updatedAt = now,
@@ -141,6 +156,7 @@ class ActivityRepository @Inject constructor(
             originalFile.delete()
             throw e
         }
+        sync.requestSync()
         return id
     }
 

@@ -1,0 +1,39 @@
+# Self-hosting: `cp .env.example .env`, fill in the secrets, then `docker compose up -d --build`.
+# Both ports bind to localhost only; publish the API through an HTTPS reverse proxy (see README.md).
+name: paceon
+
+services:
+  db:
+    # Same PostgreSQL 16 + PostGIS 3.5 build as postgis/postgis, but published for amd64 and arm64
+    # (by the docker-postgis maintainer), so Raspberry Pi and Apple Silicon hosts run it natively.
+    image: imresamu/postgis:16-3.5
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-paceon}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-paceon}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  api:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-paceon}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-paceon}
+      PORT: "3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${API_PORT:-3000}:3000"
+
+volumes:
+  db-data:

@@ -4,10 +4,11 @@ Paceon is an independent, open-source Android app for recording and analysing ru
 hikes and workouts. It records GPS on the phone itself, keeps your data on the device, and needs no
 external fitness platform, wearable ecosystem or proprietary map key.
 
-> **Status:** early development (Phase 4 — analytics). GPS recording with live map, manual
+> **Status:** early development (Phase 5 — backend + accounts). GPS recording with live map, manual
 > activities, gym workouts, activity history and details, GPX/TCX/FIT import and export, the Home
-> dashboard, analytics with personal records and the training calendar with planned workouts work;
-> accounts and social features are not implemented yet.
+> dashboard, analytics with personal records, the training calendar with planned workouts, and
+> optional accounts on a self-hosted Paceon server (profiles, privacy, sync) work; social features
+> are not implemented yet.
 > See [CHANGELOG.md](CHANGELOG.md).
 
 ## Building
@@ -45,10 +46,14 @@ Native Android, Kotlin, Jetpack Compose + Material 3, MVVM, Hilt for dependency 
 | `core:data` | `ActivityRepository` (local source of truth, GPX/TCX/FIT import keeping the original file, export, planned workouts); `SettingsRepository` (DataStore) |
 | `core:location` | `LocationSource` (platform `LocationManager`), `Recorder` state machine, `RecordingService` (location foreground service) |
 | `core:maps` | `RouteMap`: MapLibre map with route segments and position |
+| `core:network` | Paceon server API (Retrofit, kotlinx.serialization), Keystore-encrypted token store, token refresh |
 | `feature:activities` | Activity list, details with route map, manual create/edit (incl. gym sets), import/export UI, training calendar and planned workouts |
+| `feature:auth` | Sign in (server address), registration, password reset |
 | `feature:analytics` | Home dashboard (week/month/year/all-time totals, averages) and Analytics (trends per type, personal records) |
+| `feature:profile` | Own profile and photo, privacy settings and zones, sync status, data export, sign out, account deletion |
 | `feature:recording` | Record screen: permissions, GPS status, live stats and map, pause/resume/finish |
-| `feature:settings` | Map style URL, GPS interval |
+| `feature:settings` | Account entry, map style URL, GPS interval |
+| `backend/` | Optional self-hostable server: NestJS, PostgreSQL + PostGIS, Docker Compose ([backend/README.md](backend/README.md), API in [docs/API.md](docs/API.md)) |
 | `build-logic` | Gradle convention plugins shared by all modules |
 
 Further `core:*` and `feature:*` modules are added when the feature that needs them is built.
@@ -99,6 +104,20 @@ Key decisions:
 - **Maps**: default style is [OpenFreeMap](https://openfreemap.org) (OpenStreetMap data, no API
   key). Any MapLibre style can be set in Settings (HTTPS only). The tile provider can see which
   map areas are viewed; tracks themselves never leave the device.
+- **Accounts and sync are optional**: everything above works without a server. A signed-in app
+  syncs through WorkManager; the local database stays the source of truth until the server
+  acknowledges a change. Activities carry client UUIDs (idempotent uploads), a server version and a
+  dirty flag (Room v6); conflicts are resolved by the newer edit, tracks are immutable once
+  uploaded, deletions travel as tombstones. Logout keeps local data and marks it for upload.
+- **Privacy is enforced by the server**: private and followers-only activities are 404 for other
+  users, and tracks shown to others have the start/finish radius and privacy zones cut out in SQL
+  (PostGIS) before they leave the API. Owners always get their raw data.
+- **Tokens**: access JWT (15 min) + rotating refresh token with reuse detection; on the device
+  both are encrypted with an AES-GCM key in the Android Keystore.
+- **Local-network servers**: Android 17 blocks connections to LAN addresses unless the app holds
+  `ACCESS_LOCAL_NETWORK` ("Nearby devices"); the app asks for it before signing in to a server
+  that resolves to a private, link-local or `.local` address. Debug builds also allow cleartext
+  HTTP for such test servers; release builds are HTTPS-only.
 
 ## Dependencies
 
@@ -109,7 +128,10 @@ Key decisions:
 | Dagger Hilt | Dependency injection | Apache-2.0 |
 | MapLibre Native Android (OpenGL ES variant) | Maps | BSD-2-Clause |
 | AndroidX DataStore, AndroidX Core | Settings storage, location/notification compat | Apache-2.0 |
-| OkHttp, Timber (via MapLibre) | Tile downloads, logging | Apache-2.0 |
+| OkHttp, Retrofit, Timber (via MapLibre) | Server API and tile downloads, logging | Apache-2.0 |
+| AndroidX WorkManager, Hilt Work | Background sync | Apache-2.0 |
+| Backend: NestJS, TypeORM, node-postgres, argon2, nodemailer, archiver, class-validator, @nestjs/swagger, @nestjs/jwt, @nestjs/throttler | Server (see `backend/package.json`) | MIT (nodemailer: MIT-0) |
+| Backend: PostgreSQL, PostGIS (Docker images) | Database, spatial queries | PostgreSQL License, GPL-2.0 |
 | Material Symbols / Material Icons (`ic_nav_*` in `app`, action icons in `feature/activities`) | Icons | Apache-2.0 |
 | JUnit 4 | Tests | EPL-1.0 |
 

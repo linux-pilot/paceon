@@ -5,6 +5,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (Phase 5 — backend + accounts)
+- `backend/`: optional self-hostable server (NestJS, TypeORM, PostgreSQL + PostGIS, Docker
+  Compose for amd64 and arm64): registration with email verification, login with rotating refresh
+  tokens, password reset, profiles with photo, privacy settings and zones, activity sync API with
+  versions and tombstones, account deletion, data export (zip with JSON + GPX), OpenAPI at
+  `/api/docs` and `docs/openapi.json`. Contract in `docs/API.md`; unit and e2e tests; CI workflow.
+- Server-side privacy: private and followers-only activities are never returned to other users;
+  tracks shown to others lose the start/finish radius and privacy-zone points (PostGIS).
+- Android: sign in / register / forgot password (server address chosen by the user), profile and
+  privacy screens, sync status and "Sync now", sign out, account deletion, data export.
+- Android sync (WorkManager): dirty activities upload with their track, server changes are pulled
+  page by page, conflicts go to the newer edit, deletions propagate; Room v6 (`remote_version`,
+  `dirty`, `pending_deletion`). New activities use the account's default visibility.
+- Tokens are stored encrypted with a Keystore AES-GCM key; access tokens refresh automatically.
+- Android 17 local network permission is requested before signing in to a server on the LAN.
+
 ### Added (Phase 4 — completion)
 - Training calendar (Activities → calendar icon): month and week views, activities and planned
   workouts per day, training volume and "planned done" for the visible range.

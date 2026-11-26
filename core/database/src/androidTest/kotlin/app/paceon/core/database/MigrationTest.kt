@@ -36,11 +36,13 @@ class MigrationTest {
             )
         }
 
-        helper.runMigrationsAndValidate(DB, 5, true).use { db ->
-            db.query("SELECT title, original_file FROM activity").use {
+        helper.runMigrationsAndValidate(DB, 6, true).use { db ->
+            db.query("SELECT title, original_file, remote_version, dirty FROM activity").use {
                 assertTrue(it.moveToFirst())
                 assertEquals("Run", it.getString(0))
                 assertTrue(it.isNull(1))
+                assertTrue("never uploaded", it.isNull(2))
+                assertEquals("existing activities are uploaded once", 1, it.getInt(3))
             }
             db.query("SELECT h_accuracy FROM track_point").use {
                 assertTrue(it.moveToFirst())
@@ -54,6 +56,7 @@ class MigrationTest {
                 """INSERT INTO planned_workout (id, epoch_day, type, title, notes, target_distance_m, target_duration_s,
                    created_at, updated_at) VALUES ('p', 20000, 'RUN', 'Intervals', '', 8000.0, NULL, 1000, 1000)""",
             )
+            db.execSQL("INSERT INTO pending_deletion (activity_id) VALUES ('gone')")
         }
     }
 

@@ -1,0 +1,408 @@
+package app.paceon.feature.profile
+
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.text.format.DateUtils
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import app.paceon.core.data.AccountException
+import app.paceon.core.data.AccountRepository
+import app.paceon.core.data.MAX_BIO_LENGTH
+import app.paceon.core.data.MAX_DISPLAY_NAME_LENGTH
+import app.paceon.core.data.SyncManager
+import app.paceon.core.data.SyncStatus
+import app.paceon.core.data.USERNAME_REGEX
+import app.paceon.core.network.MeDto
+import app.paceon.core.network.UpdateMeRequest
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.time.LocalDate
+import javax.inject.Inject
+
+@HiltViewModel
+internal class ProfileViewModel @Inject constructor(
+    private val account: AccountRepository,
+    private val syncManager: SyncManager,
+) : ViewModel() {
+    val session = account.session
+    val syncStatus = syncManager.status
+
+    /** Null while loading or after [loadError]. */
+    var me by mutableStateOf<MeDto?>(null)
+        private set
+    var loadError by mutableStateOf<AccountException?>(null)
+        private set
+    var photo by mutableStateOf<ImageBitmap?>(null)
+        private set
+    var busy by mutableStateOf(false)
+        private set
+    var notice by mutableStateOf<Notice?>(null)
+        private set
+
+    // Edited profile text; filled from [me].
+    var username by mutableStateOf("")
+    var displayName by mutableStateOf("")
+    var bio by mutableStateOf("")
+
+    val hasChanges get() = me?.let { it.username != username || it.displayName != displayName || it.bio != bio } == true
+    val canSave get() = hasChanges && USERNAME_REGEX.matches(username) &&
+        displayName.length <= MAX_DISPLAY_NAME_LENGTH && bio.length <= MAX_BIO_LENGTH
+
+    init {
+        load()
+    }
+
+    fun load() {
+        loadError = null
+        viewModelScope.launch {
+            try {
+                show(account.me())
+                loadPhoto()
+            } catch (e: AccountException) {
+                loadError = e
+            }
+        }
+    }
+
+    fun save() = act {
+        val current = me ?: return@act
+        show(
+            account.updateMe(
+                UpdateMeRequest(
+                    username = username.takeIf { it != current.username },
+                    displayName = displayName.trim().takeIf { it != current.displayName },
+                    bio = bio.trim().takeIf { it != current.bio },
+                ),
+            ),
+        )
+        notice = Notice(R.string.profile_saved)
+    }
+
+    fun uploadPhoto(uri: Uri) = act {
+        account.uploadPhoto(uri)
+        me = me?.copy(hasPhoto = true)
+        loadPhoto()
+    }
+
+    fun deletePhoto() = act {
+        account.deletePhoto()
+        me = me?.copy(hasPhoto = false)
+        photo = null
+    }
+
+    fun syncNow() = syncManager.requestSync()
+
+    fun export(uri: Uri) = act {
+        notice = try {
+            account.export(uri)
+            Notice(R.string.export_done)
+        } catch (_: IOException) {
+            Notice(R.string.export_failed)
+        } catch (_: SecurityException) {
+            Notice(R.string.export_failed)
+        }
+    }
+
+    /** The screen leaves once the session is gone. */
+    fun signOut() = act { account.logout() }
+
+    /** [onError] receives e.g. a wrong-password error so the dialog can stay open; on success the session ends. */
+    fun deleteAccount(password: String, onError: (AccountException) -> Unit) {
+        if (busy) return
+        busy = true
+        viewModelScope.launch {
+            try {
+                account.deleteAccount(password)
+            } catch (e: AccountException) {
+                onError(e)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun noticeShown() {
+        notice = null
+    }
+
+    private fun show(loaded: MeDto) {
+        me = loaded
+        username = loaded.username
+        displayName = loaded.displayName
+        bio = loaded.bio
+    }
+
+    private suspend fun loadPhoto() {
+        val bytes = if (me?.hasPhoto == true) account.photo() else null
+        photo = bytes?.let { withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+    }
+
+    private fun act(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        viewModelScope.launch {
+            try {
+                block()
+            } catch (e: AccountException) {
+                notice = Notice(error = e)
+            } finally {
+                busy = false
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ProfileScreen(
+    onBack: () -> Unit,
+    onPrivacy: () -> Unit,
+    onSignedOut: () -> Unit,
+    viewModel: ProfileViewModel = hiltViewModel(),
+) {
+    val session by viewModel.session.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    var wasSignedIn by remember { mutableStateOf(false) }
+    // The server may end the session (revoked elsewhere, password reset): leave the screen.
+    LaunchedEffect(session) {
+        if (session != null) wasSignedIn = true else if (wasSignedIn) onSignedOut()
+    }
+    NoticeEffect(viewModel.notice, snackbar, viewModel::noticeShown)
+
+    Scaffold(
+        topBar = { BackTopBar(stringResource(R.string.profile_title), onBack) },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        val me = viewModel.me
+        val loadError = viewModel.loadError
+        when {
+            loadError != null -> Column(
+                Modifier.padding(padding).fillMaxSize().padding(32.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(loadError.text(), style = MaterialTheme.typography.bodyLarge)
+                Button(onClick = viewModel::load) { Text(stringResource(R.string.retry)) }
+            }
+            me == null -> Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            else -> Column(
+                Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(32.dp),
+            ) {
+                ProfileHeader(viewModel, me)
+                ProfileFields(viewModel)
+                Section(stringResource(R.string.privacy_section)) {
+                    Text(stringResource(R.string.privacy_summary), style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton(onClick = onPrivacy) { Text(stringResource(R.string.privacy_open)) }
+                }
+                val status by viewModel.syncStatus.collectAsStateWithLifecycle()
+                SyncSection(status, viewModel::syncNow)
+                DataSection(viewModel)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileHeader(viewModel: ProfileViewModel, me: MeDto) {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri?.let(viewModel::uploadPhoto)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        val photo = viewModel.photo
+        val description = stringResource(R.string.profile_photo)
+        if (photo != null) {
+            Image(photo, description, Modifier.size(96.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+        } else {
+            Surface(Modifier.size(96.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(me.username.take(1).uppercase(), style = MaterialTheme.typography.headlineMedium)
+                }
+            }
+        }
+        Column {
+            Text(me.displayName.ifBlank { me.username }, style = MaterialTheme.typography.titleLarge)
+            Text(me.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row {
+                TextButton(
+                    onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    enabled = !viewModel.busy,
+                ) { Text(stringResource(R.string.change_photo)) }
+                if (me.hasPhoto) {
+                    TextButton(onClick = viewModel::deletePhoto, enabled = !viewModel.busy) { Text(stringResource(R.string.remove_photo)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileFields(viewModel: ProfileViewModel) {
+    Section(stringResource(R.string.profile_section)) {
+        val usernameValid = USERNAME_REGEX.matches(viewModel.username)
+        OutlinedTextField(
+            value = viewModel.username,
+            onValueChange = { viewModel.username = it },
+            label = { Text(stringResource(R.string.username)) },
+            isError = !usernameValid,
+            supportingText = { Text(stringResource(R.string.username_rule)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next, autoCorrectEnabled = false),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = viewModel.displayName,
+            onValueChange = { viewModel.displayName = it },
+            label = { Text(stringResource(R.string.display_name)) },
+            isError = viewModel.displayName.length > MAX_DISPLAY_NAME_LENGTH,
+            supportingText = { Text("${viewModel.displayName.length} / $MAX_DISPLAY_NAME_LENGTH") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = viewModel.bio,
+            onValueChange = { viewModel.bio = it },
+            label = { Text(stringResource(R.string.bio)) },
+            isError = viewModel.bio.length > MAX_BIO_LENGTH,
+            supportingText = { Text("${viewModel.bio.length} / $MAX_BIO_LENGTH") },
+            minLines = 3,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Button(onClick = viewModel::save, enabled = viewModel.canSave && !viewModel.busy) { Text(stringResource(R.string.save)) }
+    }
+}
+
+@Composable
+private fun SyncSection(status: SyncStatus, onSyncNow: () -> Unit) {
+    val context = LocalContext.current
+    Section(stringResource(R.string.sync_section)) {
+        val lastSuccessAt = status.lastSuccessAt
+        val text = when {
+            status.running -> stringResource(R.string.sync_running)
+            lastSuccessAt != null -> stringResource(
+                R.string.sync_last_success,
+                DateUtils.formatDateTime(context, lastSuccessAt, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME),
+            )
+            else -> stringResource(R.string.sync_never)
+        }
+        Text(text, style = MaterialTheme.typography.bodyMedium)
+        status.lastError?.let {
+            Text(stringResource(R.string.sync_last_error, it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        }
+        OutlinedButton(onClick = onSyncNow, enabled = !status.running) { Text(stringResource(R.string.sync_now)) }
+    }
+}
+
+@Composable
+private fun DataSection(viewModel: ProfileViewModel) {
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        uri?.let(viewModel::export)
+    }
+    Section(stringResource(R.string.account_section)) {
+        Text(stringResource(R.string.export_hint), style = MaterialTheme.typography.bodyMedium)
+        OutlinedButton(onClick = { exporter.launch("paceon-export-${LocalDate.now()}.zip") }, enabled = !viewModel.busy) {
+            Text(stringResource(R.string.export_data))
+        }
+        Text(stringResource(R.string.sign_out_hint), style = MaterialTheme.typography.bodyMedium)
+        OutlinedButton(onClick = viewModel::signOut, enabled = !viewModel.busy) { Text(stringResource(R.string.sign_out)) }
+        TextButton(
+            onClick = { confirmDelete = true },
+            enabled = !viewModel.busy,
+            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        ) { Text(stringResource(R.string.delete_account)) }
+    }
+    if (confirmDelete) {
+        DeleteAccountDialog(viewModel, onDismiss = { confirmDelete = false })
+    }
+}
+
+@Composable
+private fun DeleteAccountDialog(viewModel: ProfileViewModel, onDismiss: () -> Unit) {
+    var password by remember { mutableStateOf("") } // never in saved state
+    var error by remember { mutableStateOf<AccountException?>(null) }
+    AlertDialog(
+        onDismissRequest = { if (!viewModel.busy) onDismiss() },
+        title = { Text(stringResource(R.string.delete_account_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.delete_account_warning))
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it; error = null },
+                    label = { Text(stringResource(R.string.password)) },
+                    isError = error != null,
+                    supportingText = error?.let { { Text(it.text()) } },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { viewModel.deleteAccount(password, onError = { error = it }) },
+                enabled = password.isNotEmpty() && !viewModel.busy,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) { Text(stringResource(R.string.delete_account_confirm)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !viewModel.busy) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}

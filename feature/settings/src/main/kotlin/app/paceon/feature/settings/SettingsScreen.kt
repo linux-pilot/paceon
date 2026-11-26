@@ -37,6 +37,8 @@ import androidx.navigation.compose.composable
 import app.paceon.core.data.DEFAULT_MAP_STYLE_URL
 import app.paceon.core.data.GPS_INTERVAL_CHOICES_S
 import app.paceon.core.data.SettingsRepository
+import app.paceon.core.network.Session
+import app.paceon.core.network.SessionProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -48,8 +50,8 @@ import javax.inject.Inject
 
 @Serializable data object SettingsRoute
 
-fun NavGraphBuilder.settingsScreen() {
-    composable<SettingsRoute> { SettingsScreen() }
+fun NavGraphBuilder.settingsScreen(onSignIn: () -> Unit, onOpenProfile: () -> Unit) {
+    composable<SettingsRoute> { SettingsScreen(onSignIn, onOpenProfile) }
 }
 
 /** HTTPS only: tiles reveal which areas the user looks at, so never send them in clear text. */
@@ -57,7 +59,11 @@ internal fun isValidStyleUrl(url: String): Boolean =
     runCatching { URI(url.trim()) }.getOrNull()?.let { it.scheme == "https" && !it.host.isNullOrBlank() } == true
 
 @HiltViewModel
-internal class SettingsViewModel @Inject constructor(private val settings: SettingsRepository) : ViewModel() {
+internal class SettingsViewModel @Inject constructor(
+    private val settings: SettingsRepository,
+    sessionProvider: SessionProvider,
+) : ViewModel() {
+    val session: StateFlow<Session?> = sessionProvider.session
     val mapStyleUrl: StateFlow<String?> = settings.mapStyleUrl.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val gpsIntervalS: StateFlow<Int?> = settings.gpsIntervalS.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -72,9 +78,10 @@ internal class SettingsViewModel @Inject constructor(private val settings: Setti
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
+internal fun SettingsScreen(onSignIn: () -> Unit, onOpenProfile: () -> Unit, viewModel: SettingsViewModel = hiltViewModel()) {
     val savedUrl by viewModel.mapStyleUrl.collectAsStateWithLifecycle()
     val interval by viewModel.gpsIntervalS.collectAsStateWithLifecycle()
+    val session by viewModel.session.collectAsStateWithLifecycle()
     var url by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(savedUrl) { savedUrl?.let { url = it } }
     val urlValid = isValidStyleUrl(url)
@@ -84,6 +91,16 @@ internal fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
             Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(32.dp),
         ) {
+            Section(stringResource(R.string.account_section)) {
+                val signedIn = session
+                if (signedIn == null) {
+                    Text(stringResource(R.string.account_signed_out_hint), style = MaterialTheme.typography.bodyMedium)
+                    Button(onClick = onSignIn) { Text(stringResource(R.string.sign_in)) }
+                } else {
+                    Text(stringResource(R.string.account_signed_in_as, signedIn.username), style = MaterialTheme.typography.bodyMedium)
+                    Button(onClick = onOpenProfile) { Text(stringResource(R.string.profile)) }
+                }
+            }
             Section(stringResource(R.string.map_section)) {
                 OutlinedTextField(
                     value = url,

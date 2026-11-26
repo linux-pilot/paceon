@@ -1,0 +1,6 @@
+<resources>
+    <!-- Window theme only (pre-Compose frame, system splash); Compose UI uses PaceonTheme. -->
+    <style name="Theme.Paceon" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+</resources>

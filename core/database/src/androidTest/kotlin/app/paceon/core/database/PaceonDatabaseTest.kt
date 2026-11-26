@@ -1,0 +1,79 @@
+package app.paceon.core.database
+
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import app.paceon.core.model.ActivitySource
+import app.paceon.core.model.ActivityType
+import app.paceon.core.model.Visibility
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class PaceonDatabaseTest {
+    private lateinit var db: PaceonDatabase
+
+    @Before
+    fun setUp() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        db = Room.inMemoryDatabaseBuilder(context, PaceonDatabase::class.java).build()
+    }
+
+    @After
+    fun tearDown() = db.close()
+
+    @Test
+    fun activitiesOrderedNewestFirst_andDeleteCascadesToTrackPoints() = runBlocking {
+        db.activityDao().upsert(activity("old", startTime = 1_000))
+        db.activityDao().upsert(activity("new", startTime = 2_000))
+        db.trackPointDao().insertAll(listOf(point("old", 1), point("old", 0)))
+
+        assertEquals(listOf("new", "old"), db.activityDao().observeAll().first().map { it.id })
+        assertEquals(listOf(0, 1), db.trackPointDao().getForActivity("old").map { it.seq })
+
+        db.activityDao().deleteById("old")
+
+        assertNull(db.activityDao().getById("old"))
+        assertTrue(db.trackPointDao().getForActivity("old").isEmpty())
+    }
+
+    private fun activity(id: String, startTime: Long) = ActivityEntity(
+        id = id,
+        type = ActivityType.RUN,
+        title = id,
+        startTime = startTime,
+        endTime = startTime + 60_000,
+        zoneId = "UTC",
+        distanceM = 200.0,
+        movingTimeS = 60,
+        elapsedTimeS = 60,
+        elevGainM = null,
+        elevLossM = null,
+        maxSpeedMps = null,
+        avgSpeedMps = null,
+        visibility = Visibility.PRIVATE,
+        source = ActivitySource.MANUAL,
+        createdAt = startTime,
+        updatedAt = startTime,
+    )
+
+    private fun point(activityId: String, seq: Int) = TrackPointEntity(
+        activityId = activityId,
+        seq = seq,
+        time = 1_000L + seq,
+        lat = 52.0,
+        lon = 13.0,
+        alt = null,
+        hAccuracy = 5f,
+        vAccuracy = null,
+        speed = null,
+        segment = 0,
+    )
+}

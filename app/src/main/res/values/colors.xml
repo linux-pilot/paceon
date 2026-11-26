@@ -1,0 +1,6 @@
+<resources>
+    <!-- Match PaceonTheme background / logo colours. -->
+    <color name="window_background">#FFFBFBFB</color>
+    <color name="launcher_background">#FF2E2F33</color>
+    <color name="launcher_foreground">#FFE6E3D8</color>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Arrow mark from logo.jpg, scaled so the logo circle fills the 72dp visible area of the 108dp canvas. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="@color/launcher_foreground"
+        android:pathData="M54,25.04 L79.03,68.07 L60.77,57.79 L54,77.54 L54,37.9 L47.23,57.79 L28.97,68.07 Z" />
+</vector>

@@ -37,6 +37,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.ZoneId
 import java.util.UUID
@@ -111,6 +113,9 @@ class Recorder @Inject constructor(
     val state: StateFlow<RecordingState> = _state.asStateFlow()
 
     private val restored = CompletableDeferred<Unit>()
+
+    /** Commands suspend on the database between check and update; one at a time keeps them consistent. */
+    private val commands = Mutex()
     private var track: RecordingTrack? = null
     private var nextSeq = 0
     private val buffer = mutableListOf<TrackPointEntity>()
@@ -133,109 +138,123 @@ class Recorder @Inject constructor(
     /** Must be called from a visible screen: it starts the location foreground service. */
     fun start(type: ActivityType, title: String) {
         scope.launch {
-            restored.await()
-            if (_state.value != RecordingState.Idle) return@launch
-            val now = System.currentTimeMillis()
-            val id = UUID.randomUUID().toString()
-            db.withTransaction {
-                db.activityDao().upsert(
-                    ActivityEntity(
-                        id = id,
-                        type = type,
-                        title = title,
-                        startTime = now,
-                        zoneId = ZoneId.systemDefault().id,
-                        distanceM = null,
-                        movingTimeS = 0,
-                        elapsedTimeS = 0,
-                        elevGainM = null,
-                        elevLossM = null,
-                        maxSpeedMps = null,
-                        visibility = Visibility.PRIVATE,
-                        source = ActivitySource.RECORDED,
-                        createdAt = now,
-                        updatedAt = now,
-                    ),
+            commands.withLock {
+                restored.await()
+                if (_state.value != RecordingState.Idle) return@launch
+                val now = System.currentTimeMillis()
+                val id = UUID.randomUUID().toString()
+                db.withTransaction {
+                    db.activityDao().upsert(
+                        ActivityEntity(
+                            id = id,
+                            type = type,
+                            title = title,
+                            startTime = now,
+                            zoneId = ZoneId.systemDefault().id,
+                            distanceM = null,
+                            movingTimeS = 0,
+                            elapsedTimeS = 0,
+                            elevGainM = null,
+                            elevLossM = null,
+                            maxSpeedMps = null,
+                            visibility = Visibility.PRIVATE,
+                            source = ActivitySource.RECORDED,
+                            createdAt = now,
+                            updatedAt = now,
+                        ),
+                    )
+                    db.recordingSessionDao().upsert(RecordingSessionEntity(id, RecordingStatus.RECORDING, 0, now))
+                }
+                track = RecordingTrack(type.maxSpeedMps)
+                nextSeq = 0
+                _state.value = RecordingState.Active(
+                    activityId = id,
+                    type = type,
+                    paused = false,
+                    activeMs = 0,
+                    resumedAt = now,
+                    distanceM = 0.0,
+                    movingTimeS = 0,
+                    currentSpeedMps = null,
+                    gps = GpsStatus.SEARCHING,
+                    accuracyM = null,
+                    route = emptyList(),
                 )
-                db.recordingSessionDao().upsert(RecordingSessionEntity(id, RecordingStatus.RECORDING, 0, now))
+                ensureService()
+                startLocation(type)
             }
-            track = RecordingTrack(type.maxSpeedMps)
-            nextSeq = 0
-            _state.value = RecordingState.Active(
-                activityId = id,
-                type = type,
-                paused = false,
-                activeMs = 0,
-                resumedAt = now,
-                distanceM = 0.0,
-                movingTimeS = 0,
-                currentSpeedMps = null,
-                gps = GpsStatus.SEARCHING,
-                accuracyM = null,
-                route = emptyList(),
-            )
-            ensureService()
-            startLocation(type)
         }
     }
 
     fun pause() {
         scope.launch {
-            restored.await()
-            interruptedWhileRecording = false
-            doPause()
+            commands.withLock {
+                restored.await()
+                interruptedWhileRecording = false
+                doPause()
+            }
         }
     }
 
     fun resume() {
         scope.launch {
-            restored.await()
-            interruptedWhileRecording = false
-            doResume()
+            commands.withLock {
+                restored.await()
+                interruptedWhileRecording = false
+                doResume()
+            }
         }
     }
 
     /** Saves ([save]) or discards the recording; returns the saved activity's id. */
     suspend fun finish(save: Boolean): String? = scope.async {
-        restored.await()
-        interruptedWhileRecording = false
-        val a = active ?: return@async null
-        stopLocation()
-        val now = System.currentTimeMillis()
-        if (save) {
-            val points = db.trackPointDao().getForActivity(a.activityId).map { it.toModel() }
-            val stats = withContext(Dispatchers.Default) { computeStats(points) }
-            val activity = checkNotNull(db.activityDao().getById(a.activityId))
-            db.withTransaction {
-                db.activityDao().upsert(
-                    activity.copy(
-                        distanceM = stats.distanceM.takeIf { points.isNotEmpty() },
-                        // Without a track there is no movement to measure: use the recording time.
-                        movingTimeS = if (points.size >= 2) stats.movingTimeS else a.activeMsAt(now) / 1000,
-                        elapsedTimeS = (now - activity.startTime) / 1000,
-                        elevGainM = stats.elevGainM,
-                        elevLossM = stats.elevLossM,
-                        maxSpeedMps = stats.maxSpeedMps,
-                        updatedAt = now,
-                    ),
-                )
-                db.recordingSessionDao().delete()
+        commands.withLock {
+            restored.await()
+            interruptedWhileRecording = false
+            val a = active ?: return@async null
+            stopLocation()
+            val now = System.currentTimeMillis()
+            if (save) {
+                val points = db.trackPointDao().getForActivity(a.activityId).map { it.toModel() }
+                val stats = withContext(Dispatchers.Default) { computeStats(points) }
+                val activity = checkNotNull(db.activityDao().getById(a.activityId))
+                db.withTransaction {
+                    db.activityDao().upsert(
+                        activity.copy(
+                            distanceM = stats.distanceM.takeIf { points.isNotEmpty() },
+                            // Without a track there is no movement to measure: use the recording time.
+                            movingTimeS = if (points.size >= 2) stats.movingTimeS else a.activeMsAt(now) / 1000,
+                            // Ends at the last fix, like imported tracks: time after it (a late tap on
+                            // Finish, the app killed overnight) is not part of the activity.
+                            elapsedTimeS = maxOf(a.activeMsAt(now), (points.lastOrNull()?.time ?: 0L) - activity.startTime) / 1000,
+                            elevGainM = stats.elevGainM,
+                            elevLossM = stats.elevLossM,
+                            maxSpeedMps = stats.maxSpeedMps,
+                            updatedAt = now,
+                        ),
+                    )
+                    db.recordingSessionDao().delete()
+                }
+            } else {
+                db.activityDao().deleteById(a.activityId) // cascades to the session and points
             }
-        } else {
-            db.activityDao().deleteById(a.activityId) // cascades to the session and points
+            // Points a failed flush kept belong to this activity; they must not leak into the next one.
+            buffer.clear()
+            track = null
+            _state.value = RecordingState.Idle
+            a.activityId.takeIf { save }
         }
-        track = null
-        _state.value = RecordingState.Idle
-        a.activityId.takeIf { save }
     }.await()
 
     /** The system restarted [RecordingService] after killing the process mid-recording. */
     internal fun onServiceRestarted() {
         scope.launch {
-            restored.await()
-            if (interruptedWhileRecording) {
-                interruptedWhileRecording = false
-                doResume()
+            commands.withLock {
+                restored.await()
+                if (interruptedWhileRecording) {
+                    interruptedWhileRecording = false
+                    doResume()
+                }
             }
         }
     }

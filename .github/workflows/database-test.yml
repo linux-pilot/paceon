@@ -1,13 +1,15 @@
 name: Database tests
 
-# Emulator run takes ~8 min, so only for changes that can affect the Room schema or DAOs:
-# the database module, the persisted enums in core:model, and the Room version in the catalog.
+# Emulator run takes ~8 min, so only for changes that can affect persistence: the database module,
+# the persisted enums in core:model, the recorder (recovery), and the Room version in the catalog.
 on:
   push:
     branches: [main]
     paths: &paths
       - 'core/database/**'
       - 'core/model/**'
+      - 'core/location/**'
+      - 'core/common/**'
       - 'gradle/libs.versions.toml'
       - '.github/workflows/database-test.yml'
   pull_request:
@@ -17,7 +19,7 @@ permissions:
   contents: read
 
 jobs:
-  # Instrumented Room tests (cascade deletes, ordering) need a real SQLite on a device.
+  # Instrumented Room tests (cascade deletes, ordering, recording recovery) need a real SQLite on a device.
   database-test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -38,4 +40,4 @@ jobs:
           api-level: 35
           arch: x86_64
           target: google_apis
-          script: ./gradlew :core:database:connectedDebugAndroidTest
+          script: ./gradlew :core:database:connectedDebugAndroidTest :core:location:connectedDebugAndroidTest

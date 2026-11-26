@@ -117,6 +117,22 @@ class RecordingService : Service() {
     /** The recording stays saved as paused; the Record screen offers resume or finish. */
     private fun giveUp(e: Exception): Int {
         Log.w(TAG, "Cannot run in the foreground", e)
+        // GPS stops without the foreground service: tell the user instead of disappearing silently.
+        val notifications = NotificationManagerCompat.from(this)
+        if (notifications.areNotificationsEnabled()) {
+            @Suppress("MissingPermission") // checked by areNotificationsEnabled
+            notifications.notify(
+                NOTIFICATION_ID,
+                NotificationCompat.Builder(this, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_recording_notification)
+                    .setContentTitle(getString(R.string.recording_paused))
+                    .setContentText(getString(R.string.recording_interrupted))
+                    .setCategory(NotificationCompat.CATEGORY_WORKOUT)
+                    .setContentIntent(openAppIntent())
+                    .setAutoCancel(true)
+                    .build(),
+            )
+        }
         stopSelf()
         return START_NOT_STICKY
     }

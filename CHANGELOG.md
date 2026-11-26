@@ -9,6 +9,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Network location fallback while GPS has no fix (Record screen shows "network location");
   network fixes pass the same 20 m accuracy filter before they are recorded.
 
+### Fixed
+- Recording commands (start, pause, resume, finish) run one at a time: resuming while a finish
+  was saving could hide the saved activity from history and leave GPS running.
+- Elapsed time of a recorded activity ends at its last GPS fix (as for imports), not when Finish
+  is tapped; a late tap or an overnight process death no longer inflates it.
+- Track points from a failed database write can no longer leak into the next recording.
+- When Android refuses to restart recording in the background, a notification says so.
+- Cleartext HTTP is disabled app-wide (map tiles on Android 8 included).
+
 ### Added (Phase 3 — GPS recording)
 - GPS recording (run, ride, walk, hike) with the platform `LocationManager`: start, pause,
   resume, finish (save or discard), live time/distance/pace or speed, GPS status, live route map.

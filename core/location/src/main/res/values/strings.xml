@@ -5,4 +5,5 @@
     <string name="recording_pause">Pause</string>
     <string name="recording_resume">Resume</string>
     <string name="recording_finish">Finish</string>
+    <string name="recording_interrupted">Recording stopped in the background. Open Paceon to resume or finish.</string>
 </resources>

@@ -8,8 +8,11 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ActivityDao {
+    /** Finished activities; the one still being recorded is not history yet. */
     // shortcut: whole history in one list; switch to Paging 3 if histories reach many thousands of rows.
-    @Query("SELECT * FROM activity ORDER BY start_time DESC")
+    @Query(
+        "SELECT * FROM activity WHERE id NOT IN (SELECT activity_id FROM recording_session) ORDER BY start_time DESC",
+    )
     fun observeAll(): Flow<List<ActivityEntity>>
 
     @Query("SELECT * FROM activity WHERE id = :id")
@@ -34,9 +37,6 @@ interface TrackPointDao {
 
     @Query("SELECT * FROM track_point WHERE activity_id = :activityId ORDER BY seq")
     suspend fun getForActivity(activityId: String): List<TrackPointEntity>
-
-    @Query("SELECT EXISTS(SELECT 1 FROM track_point WHERE activity_id = :activityId)")
-    suspend fun hasPoints(activityId: String): Boolean
 }
 
 @Dao
@@ -52,4 +52,16 @@ interface GymSetDao {
 
     @Query("DELETE FROM gym_set WHERE activity_id = :activityId")
     suspend fun deleteForActivity(activityId: String)
+}
+
+@Dao
+interface RecordingSessionDao {
+    @Query("SELECT * FROM recording_session LIMIT 1")
+    suspend fun get(): RecordingSessionEntity?
+
+    @Upsert
+    suspend fun upsert(session: RecordingSessionEntity)
+
+    @Query("DELETE FROM recording_session")
+    suspend fun delete()
 }

@@ -36,12 +36,16 @@ class PaceonDatabaseTest {
         db.trackPointDao().insertAll(listOf(point("old", 1), point("old", 0)))
         db.gymSetDao().insertAll(listOf(GymSetEntity("old", 0, "Squat", 5, 100.0)))
 
-        assertEquals(listOf("new", "old"), db.activityDao().observeAll().first().map { it.id })
+        db.activityDao().upsert(activity("recording", startTime = 3_000))
+        db.recordingSessionDao().upsert(
+            RecordingSessionEntity("recording", app.paceon.core.model.RecordingStatus.RECORDING, 0, 3_000),
+        )
+        assertEquals("in-progress recording is not history", listOf("new", "old"), db.activityDao().observeAll().first().map { it.id })
         assertEquals(listOf(0, 1), db.trackPointDao().getForActivity("old").map { it.seq })
 
         db.activityDao().upsert(activity("old", startTime = 1_000).copy(title = "edited"))
         assertEquals("edited", db.activityDao().getById("old")?.title)
-        assertTrue(db.trackPointDao().hasPoints("old"))
+        assertEquals(2, db.trackPointDao().getForActivity("old").size)
         assertEquals(1, db.gymSetDao().getForActivity("old").size)
 
         db.activityDao().deleteById("old")

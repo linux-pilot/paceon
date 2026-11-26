@@ -1,0 +1,42 @@
+<resources>
+    <string name="permission_title">Location access needed</string>
+    <string name="permission_message">Paceon records your route with GPS on this phone, also while the screen is off. Your tracks are stored only on this device.</string>
+    <string name="permission_precise_message">Precise location is off. GPS recording needs precise location to measure distance accurately.</string>
+    <string name="permission_allow">Allow location</string>
+    <string name="permission_open_settings">Open app settings</string>
+    <string name="location_off">Location is turned off</string>
+    <string name="location_turn_on">Turn on location</string>
+
+    <string name="gps_searching">Searching for GPS…</string>
+    <string name="gps_good">GPS ready · ±%1$d m</string>
+    <string name="gps_poor">Weak GPS · ±%1$d m</string>
+    <string name="gps_off">Location is off</string>
+    <string name="paused">Paused</string>
+
+    <string name="start">Start</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
+    <string name="finish">Finish</string>
+
+    <string name="stat_time">Time</string>
+    <string name="stat_distance">Distance</string>
+    <string name="stat_pace">Pace</string>
+    <string name="stat_avg_pace">Avg pace</string>
+    <string name="stat_speed">Speed</string>
+    <string name="stat_avg_speed">Avg speed</string>
+    <string name="no_value">–</string>
+
+    <string name="finish_title">Finish activity?</string>
+    <string name="finish_message">Save the activity, or discard the recording.</string>
+    <string name="save">Save</string>
+    <string name="discard">Discard</string>
+    <string name="keep_recording">Keep recording</string>
+    <string name="discard_title">Discard recording?</string>
+    <string name="discard_message">The GPS track and statistics of this recording will be deleted.</string>
+    <string name="cancel">Cancel</string>
+
+    <string name="title_morning">Morning %1$s</string>
+    <string name="title_afternoon">Afternoon %1$s</string>
+    <string name="title_evening">Evening %1$s</string>
+    <string name="title_night">Night %1$s</string>
+</resources>

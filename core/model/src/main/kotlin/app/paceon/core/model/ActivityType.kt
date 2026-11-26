@@ -10,6 +10,9 @@ enum class Visibility { PUBLIC, FOLLOWERS, PRIVATE }
 /** How an activity entered the app. */
 enum class ActivitySource { RECORDED, MANUAL, IMPORTED }
 
+/** State of an unfinished recording. */
+enum class RecordingStatus { RECORDING, PAUSED }
+
 /** Statistics an activity type can report reliably, beyond duration which every type has (CLAUDE.md §5). */
 enum class Metric { DISTANCE, PACE, SPEED, MAX_SPEED, ELEVATION }
 

@@ -27,6 +27,8 @@ android {
 dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":feature:activities"))
+    implementation(project(":feature:recording"))
+    implementation(project(":feature:settings"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.hilt.android)

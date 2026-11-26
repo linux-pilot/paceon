@@ -2,6 +2,7 @@ package app.paceon.feature.activities
 
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavOptionsBuilder
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import kotlinx.serialization.Serializable
@@ -15,6 +16,10 @@ import kotlinx.serialization.Serializable
 
 /** [id] null creates a manual activity. */
 @Serializable internal data class ActivityEditRoute(val id: String? = null)
+
+/** Opens an activity's details from another feature (e.g. after saving a recording). */
+fun NavController.navigateToActivity(id: String, builder: NavOptionsBuilder.() -> Unit = {}) =
+    navigate(ActivityDetailRoute(id), builder)
 
 fun NavGraphBuilder.activitiesGraph(navController: NavController) {
     navigation<ActivitiesGraph>(startDestination = ActivityListRoute) {

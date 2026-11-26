@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -50,12 +51,16 @@ import app.paceon.core.common.formatElevation
 import app.paceon.core.common.formatPace
 import app.paceon.core.common.formatSpeed
 import app.paceon.core.data.ActivityRepository
+import app.paceon.core.data.SettingsRepository
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.GymSetEntity
+import app.paceon.core.designsystem.labelRes
 import app.paceon.core.model.ActivitySource
 import app.paceon.core.model.Metric
 import app.paceon.core.model.metrics
 import app.paceon.core.model.paceDistanceM
+import app.paceon.core.maps.RouteMap
+import app.paceon.core.model.TrackPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -68,6 +73,7 @@ import javax.inject.Inject
 internal class ActivityDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: ActivityRepository,
+    settings: SettingsRepository,
 ) : ViewModel() {
     val id = savedStateHandle.toRoute<ActivityDetailRoute>().id
 
@@ -77,11 +83,14 @@ internal class ActivityDetailViewModel @Inject constructor(
     val gymSets: StateFlow<List<GymSetEntity>> =
         repository.observeGymSets(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    var hasTrack by mutableStateOf(false)
+    val mapStyleUrl: StateFlow<String?> = settings.mapStyleUrl.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Loaded once: a stored track never changes. */
+    var track by mutableStateOf<List<TrackPoint>>(emptyList())
         private set
 
     init {
-        viewModelScope.launch { hasTrack = repository.hasTrack(id) }
+        viewModelScope.launch { track = repository.getTrack(id) }
     }
 
     fun delete(onDeleted: () -> Unit) {
@@ -163,9 +172,13 @@ internal fun ActivityDetailScreen(
                     )
                 }
                 if (a.description.isNotBlank()) Text(a.description, style = MaterialTheme.typography.bodyLarge)
+                val styleUrl by viewModel.mapStyleUrl.collectAsStateWithLifecycle()
+                styleUrl?.takeIf { viewModel.track.isNotEmpty() }?.let {
+                    RouteMap(it, viewModel.track, Modifier.fillMaxWidth().height(260.dp))
+                }
                 Stats(a)
                 if (gymSets.isNotEmpty()) GymSets(gymSets)
-                if (viewModel.hasTrack) {
+                if (viewModel.track.isNotEmpty()) {
                     OutlinedButton(onClick = { exporter.launch(gpxFileName(a.title)) }) {
                         Text(stringResource(R.string.export_gpx))
                     }

@@ -49,6 +49,7 @@ import androidx.navigation.toRoute
 import app.paceon.core.data.ActivityRepository
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.GymSetEntity
+import app.paceon.core.designsystem.labelRes
 import app.paceon.core.model.ActivitySource
 import app.paceon.core.model.ActivityType
 import app.paceon.core.model.Metric

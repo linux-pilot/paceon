@@ -5,6 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (Phase 3 — GPS recording)
+- GPS recording (run, ride, walk, hike) with the platform `LocationManager`: start, pause,
+  resume, finish (save or discard), live time/distance/pace or speed, GPS status, live route map.
+- Location foreground service with a persistent notification (pause/resume/finish); recording
+  continues with the screen locked. No background-location permission.
+- Point pipeline: accuracy filter, monotonic timestamps, jitter filter, per-type speed cap, new
+  segment after pause, signal gaps over 60 s or a persistent position jump.
+- Incremental persistence (Room v3 `recording_session`, batched track points) and recovery after
+  process death: resumed when the system restarts the service, otherwise offered as paused.
+- MapLibre maps (`core:maps`): live map while recording, route map on activity details;
+  configurable style URL (default OpenFreeMap).
+- Settings screen: map style URL (HTTPS only), GPS interval (Auto / 1 s / 2 s / 5 s).
+
 ### Added (Phase 2 — local activity management)
 - Per-activity-type metric table: only statistics a type can report reliably are shown.
 - `core:common` statistics engine: haversine distance, moving time, max speed (10 s window),

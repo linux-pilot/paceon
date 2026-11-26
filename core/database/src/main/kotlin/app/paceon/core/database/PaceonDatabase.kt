@@ -13,18 +13,21 @@ import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
 @Database(
-    entities = [ActivityEntity::class, TrackPointEntity::class, GymSetEntity::class],
-    version = 2,
+    entities = [ActivityEntity::class, TrackPointEntity::class, GymSetEntity::class, RecordingSessionEntity::class],
+    version = 3,
     exportSchema = true,
     autoMigrations = [
         // v2: gym_set table, activity.original_file, nullable track_point.h_accuracy (imports).
         AutoMigration(from = 1, to = 2),
+        // v3: recording_session table (GPS recording recovery).
+        AutoMigration(from = 2, to = 3),
     ],
 )
 abstract class PaceonDatabase : RoomDatabase() {
     abstract fun activityDao(): ActivityDao
     abstract fun trackPointDao(): TrackPointDao
     abstract fun gymSetDao(): GymSetDao
+    abstract fun recordingSessionDao(): RecordingSessionDao
 }
 
 @Module

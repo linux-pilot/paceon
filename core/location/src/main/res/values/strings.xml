@@ -1,0 +1,8 @@
+<resources>
+    <string name="recording_channel">Activity recording</string>
+    <string name="recording_active">Recording</string>
+    <string name="recording_paused">Recording paused</string>
+    <string name="recording_pause">Pause</string>
+    <string name="recording_resume">Resume</string>
+    <string name="recording_finish">Finish</string>
+</resources>

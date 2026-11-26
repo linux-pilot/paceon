@@ -21,7 +21,7 @@ class MigrationTest {
     )
 
     @Test
-    fun migrate1To2_keepsActivitiesAndTrackPoints() {
+    fun migrate1ToLatest_keepsActivitiesAndTrackPoints() {
         helper.createDatabase(DB, 1).use { db ->
             db.execSQL(
                 """INSERT INTO activity (id, type, title, description, start_time, zone_id, distance_m,
@@ -36,7 +36,7 @@ class MigrationTest {
             )
         }
 
-        helper.runMigrationsAndValidate(DB, 2, true).use { db ->
+        helper.runMigrationsAndValidate(DB, 3, true).use { db ->
             db.query("SELECT title, original_file FROM activity").use {
                 assertTrue(it.moveToFirst())
                 assertEquals("Run", it.getString(0))
@@ -48,6 +48,7 @@ class MigrationTest {
             }
             db.execSQL("INSERT INTO track_point (activity_id, seq, time, lat, lon, segment) VALUES ('a', 1, 2000, 52.0, 13.0, 0)")
             db.execSQL("INSERT INTO gym_set (activity_id, set_index, exercise, reps, weight_kg) VALUES ('a', 0, 'Squat', 5, 100.0)")
+            db.execSQL("INSERT INTO recording_session (activity_id, status, active_ms, resumed_at) VALUES ('a', 'PAUSED', 0, NULL)")
         }
     }
 

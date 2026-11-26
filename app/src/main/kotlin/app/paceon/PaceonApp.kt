@@ -24,12 +24,15 @@ import androidx.navigation.compose.rememberNavController
 import app.paceon.core.designsystem.EmptyState
 import app.paceon.feature.activities.ActivitiesGraph
 import app.paceon.feature.activities.activitiesGraph
+import app.paceon.feature.activities.navigateToActivity
+import app.paceon.feature.recording.RecordRoute
+import app.paceon.feature.recording.recordScreen
+import app.paceon.feature.settings.SettingsRoute
+import app.paceon.feature.settings.settingsScreen
 import kotlinx.serialization.Serializable
 
 @Serializable data object HomeRoute
-@Serializable data object RecordRoute
 @Serializable data object AnalyticsRoute
-@Serializable data object SettingsRoute
 
 private enum class TopLevelDestination(
     val route: Any,
@@ -76,15 +79,20 @@ fun PaceonApp() {
             modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
         ) {
             composable<HomeRoute> { Placeholder(R.string.home_empty_title, R.string.home_empty_message) }
-            composable<RecordRoute> { Placeholder(R.string.record_empty_title, R.string.record_empty_message) }
+            // Switch to the Activities tab (list, then detail) so Back leads to the list, and the
+            // Record tab's saved back stack cannot reopen this detail screen.
+            recordScreen(onFinished = { id ->
+                navController.navigate(ActivitiesGraph) { popUpTo(navController.graph.findStartDestination().id) }
+                navController.navigateToActivity(id)
+            })
             activitiesGraph(navController)
             composable<AnalyticsRoute> { Placeholder(R.string.analytics_empty_title, R.string.analytics_empty_message) }
-            composable<SettingsRoute> { Placeholder(R.string.settings_empty_title, R.string.settings_empty_message) }
+            settingsScreen()
         }
     }
 }
 
-// shortcut: screens are empty states until their feature modules land (Phase 2+).
+// shortcut: screens are empty states until their feature modules land (Phase 4+).
 @Composable
 private fun Placeholder(@StringRes title: Int, @StringRes message: Int) =
     EmptyState(stringResource(title), stringResource(message))

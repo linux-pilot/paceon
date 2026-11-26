@@ -41,6 +41,7 @@ import app.paceon.core.common.io.GpxException
 import app.paceon.core.data.ActivityRepository
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.designsystem.EmptyState
+import app.paceon.core.designsystem.labelRes
 import app.paceon.core.model.Metric
 import app.paceon.core.model.metrics
 import dagger.hilt.android.lifecycle.HiltViewModel

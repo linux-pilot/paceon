@@ -6,3 +6,7 @@ plugins {
 android {
     namespace = "app.paceon.core.designsystem"
 }
+
+dependencies {
+    api(project(":core:model"))
+}

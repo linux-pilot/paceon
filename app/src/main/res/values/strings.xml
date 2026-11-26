@@ -9,10 +9,6 @@
 
     <string name="home_empty_title">Welcome to Paceon</string>
     <string name="home_empty_message">Your weekly totals will appear here once you have activities.</string>
-    <string name="record_empty_title">Recording not available yet</string>
-    <string name="record_empty_message">GPS recording is under development and not part of this build.</string>
     <string name="analytics_empty_title">No statistics yet</string>
     <string name="analytics_empty_message">Trends and personal records are calculated from your activities.</string>
-    <string name="settings_empty_title">Nothing to configure yet</string>
-    <string name="settings_empty_message">Units, map source and privacy options will appear here.</string>
 </resources>

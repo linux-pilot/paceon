@@ -4,9 +4,9 @@ Paceon is an independent, open-source Android app for recording and analysing ru
 hikes and workouts. It records GPS on the phone itself, keeps your data on the device, and needs no
 external fitness platform, wearable ecosystem or proprietary map key.
 
-> **Status:** early development (Phase 2 — local activity management). Manual activities, gym
-> workouts, activity history and details, and GPX import/export work; GPS recording, maps and
-> analytics are not implemented yet.
+> **Status:** early development (Phase 3 — GPS recording). GPS recording with live map, manual
+> activities, gym workouts, activity history and details, and GPX import/export work; analytics,
+> accounts and social features are not implemented yet.
 > See [CHANGELOG.md](CHANGELOG.md).
 
 ## Building
@@ -41,8 +41,12 @@ Native Android, Kotlin, Jetpack Compose + Material 3, MVVM, Hilt for dependency 
 | `core:model` | Pure-Kotlin domain types; per-activity-type metric table |
 | `core:common` | Pure-Kotlin statistics engine (distance, moving time, max speed, elevation), formatting, GPX parser/writer |
 | `core:database` | Room database, entities, DAOs; schemas exported to `core/database/schemas/` |
-| `core:data` | `ActivityRepository`: local source of truth, GPX import (keeps the original file) and export |
-| `feature:activities` | Activity list, details, manual create/edit (incl. gym sets), import/export UI |
+| `core:data` | `ActivityRepository` (local source of truth, GPX import keeping the original file, export); `SettingsRepository` (DataStore) |
+| `core:location` | `LocationSource` (platform `LocationManager`), `Recorder` state machine, `RecordingService` (location foreground service) |
+| `core:maps` | `RouteMap`: MapLibre map with route segments and position |
+| `feature:activities` | Activity list, details with route map, manual create/edit (incl. gym sets), import/export UI |
+| `feature:recording` | Record screen: permissions, GPS status, live stats and map, pause/resume/finish |
+| `feature:settings` | Map style URL, GPS interval |
 | `build-logic` | Gradle convention plugins shared by all modules |
 
 Further `core:*` and `feature:*` modules are added when the feature that needs them is built.
@@ -55,8 +59,8 @@ Key decisions:
 - **Activity ids are device-generated UUIDs**, so future sync can deduplicate by id.
 - **GPS track points belong to segments**; a pause or signal loss starts a new segment, so gaps
   never count as distance.
-- **No Google Play Services dependency**: location will use the platform `LocationManager`,
-  maps will use MapLibre with a configurable tile source.
+- **No Google Play Services dependency**: location uses the platform `LocationManager` (GPS
+  provider); maps use MapLibre with a configurable style URL.
 - **No cloud backup** of app data (`allowBackup=false`): GPS tracks are personal data.
 - **Only reliable metrics are shown**: each activity type lists the statistics it can report
   (`ActivityType.metrics` in `core:model`); e.g. indoor activities never show elevation.
@@ -65,6 +69,15 @@ Key decisions:
 - **GPX import** validates coordinates, timestamps (present, not backwards, not in the future),
   size (50 MB) and point count, and rejects DOCTYPEs (XXE / entity-expansion protection).
   Imported activities are private by default; units are metric only for now.
+- **GPS recording** runs in a `location` foreground service started from the Record screen, so it
+  continues with the screen off; no background-location permission is requested. Fixes pass an
+  accuracy filter (≤ 20 m), monotonic timestamps, a jitter filter and a per-type speed cap
+  (`RecordingTrack` in `core:common`). Points are written to Room in batches (every 10 points or
+  10 s) together with a `recording_session` row, so a recording survives process death: a system
+  restart of the service resumes it, otherwise the Record screen offers Resume/Finish.
+- **Maps**: default style is [OpenFreeMap](https://openfreemap.org) (OpenStreetMap data, no API
+  key). Any MapLibre style can be set in Settings (HTTPS only). The tile provider can see which
+  map areas are viewed; tracks themselves never leave the device.
 
 ## Dependencies
 
@@ -73,6 +86,9 @@ Key decisions:
 | Android Gradle Plugin, AndroidX (Activity, Compose, Material 3, Navigation, Room, Lifecycle, Hilt integration) | Build, UI, persistence | Apache-2.0 |
 | Kotlin, kotlinx.serialization, KSP | Language, route serialization, annotation processing | Apache-2.0 |
 | Dagger Hilt | Dependency injection | Apache-2.0 |
+| MapLibre Native Android (OpenGL ES variant) | Maps | BSD-2-Clause |
+| AndroidX DataStore, AndroidX Core | Settings storage, location/notification compat | Apache-2.0 |
+| OkHttp, Timber (via MapLibre) | Tile downloads, logging | Apache-2.0 |
 | Material Symbols / Material Icons (`ic_nav_*` in `app`, action icons in `feature/activities`) | Icons | Apache-2.0 |
 | JUnit 4 | Tests | EPL-1.0 |
 

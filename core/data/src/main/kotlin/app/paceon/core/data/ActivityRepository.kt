@@ -15,6 +15,7 @@ import app.paceon.core.database.toEntity
 import app.paceon.core.database.toModel
 import app.paceon.core.model.ActivitySource
 import app.paceon.core.model.Visibility
+import app.paceon.core.model.TrackPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -52,7 +53,7 @@ class ActivityRepository @Inject constructor(
 
     suspend fun getGymSets(activityId: String): List<GymSetEntity> = gymSetDao.getForActivity(activityId)
 
-    suspend fun hasTrack(activityId: String): Boolean = trackPointDao.hasPoints(activityId)
+    suspend fun getTrack(activityId: String): List<TrackPoint> = trackPointDao.getForActivity(activityId).map { it.toModel() }
 
     /** Inserts or updates [activity]; its gym sets are replaced by [gymSets]. */
     suspend fun save(activity: ActivityEntity, gymSets: List<GymSetEntity>) = db.withTransaction {

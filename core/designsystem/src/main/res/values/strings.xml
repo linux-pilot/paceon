@@ -1,0 +1,11 @@
+<resources>
+    <string name="type_run">Run</string>
+    <string name="type_ride">Ride</string>
+    <string name="type_walk">Walk</string>
+    <string name="type_hike">Hike</string>
+    <string name="type_swim">Swim</string>
+    <string name="type_indoor_run">Indoor run</string>
+    <string name="type_indoor_ride">Indoor ride</string>
+    <string name="type_gym">Gym workout</string>
+    <string name="type_custom">Other</string>
+</resources>

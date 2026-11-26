@@ -1,0 +1,13 @@
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="map_section">Map</string>
+    <string name="map_style_url">Map style URL</string>
+    <string name="map_style_hint">Any MapLibre style JSON over HTTPS. The tile provider can see which map areas you view.</string>
+    <string name="map_style_invalid">Enter an https:// URL</string>
+    <string name="save">Save</string>
+    <string name="reset_default">Use default</string>
+    <string name="gps_section">GPS recording</string>
+    <string name="gps_interval_auto">Auto</string>
+    <string name="gps_interval_seconds">%1$d s</string>
+    <string name="gps_interval_hint">Time between GPS fixes. Auto uses 1 s for runs and rides and 2 s for walks and hikes. Shorter intervals give more detailed tracks and use more battery.</string>
+</resources>

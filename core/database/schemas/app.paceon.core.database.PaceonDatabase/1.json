@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "f0b3321b84edf56ad8bc4ef5608288d8",
+    "identityHash": "ce93fbf1af82799ead72725a2d7f4b01",
     "entities": [
       {
         "tableName": "activity",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `type` TEXT NOT NULL, `title` TEXT NOT NULL, `description` TEXT NOT NULL, `start_time` INTEGER NOT NULL, `end_time` INTEGER NOT NULL, `zone_id` TEXT NOT NULL, `distance_m` REAL, `moving_time_s` INTEGER NOT NULL, `elapsed_time_s` INTEGER NOT NULL, `elev_gain_m` REAL, `elev_loss_m` REAL, `max_speed_mps` REAL, `avg_speed_mps` REAL, `visibility` TEXT NOT NULL, `source` TEXT NOT NULL, `original_file_uri` TEXT, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `type` TEXT NOT NULL, `title` TEXT NOT NULL, `description` TEXT NOT NULL, `start_time` INTEGER NOT NULL, `zone_id` TEXT NOT NULL, `distance_m` REAL, `moving_time_s` INTEGER NOT NULL, `elapsed_time_s` INTEGER NOT NULL, `elev_gain_m` REAL, `elev_loss_m` REAL, `max_speed_mps` REAL, `visibility` TEXT NOT NULL, `source` TEXT NOT NULL, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -35,12 +35,6 @@
           {
             "fieldPath": "startTime",
             "columnName": "start_time",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "endTime",
-            "columnName": "end_time",
             "affinity": "INTEGER",
             "notNull": true
           },
@@ -83,11 +77,6 @@
             "affinity": "REAL"
           },
           {
-            "fieldPath": "avgSpeedMps",
-            "columnName": "avg_speed_mps",
-            "affinity": "REAL"
-          },
-          {
             "fieldPath": "visibility",
             "columnName": "visibility",
             "affinity": "TEXT",
@@ -98,11 +87,6 @@
             "columnName": "source",
             "affinity": "TEXT",
             "notNull": true
-          },
-          {
-            "fieldPath": "originalFileUri",
-            "columnName": "original_file_uri",
-            "affinity": "TEXT"
           },
           {
             "fieldPath": "createdAt",
@@ -221,7 +205,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'f0b3321b84edf56ad8bc4ef5608288d8')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ce93fbf1af82799ead72725a2d7f4b01')"
     ]
   }
 }

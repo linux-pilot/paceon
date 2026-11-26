@@ -23,7 +23,7 @@ echo "sdk.dir=$HOME/Library/Android/sdk" > local.properties   # macOS default pa
 ./gradlew assembleDebug                 # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew installDebug                  # install on a connected device/emulator
 ./gradlew lint testDebugUnitTest        # what CI runs, plus assembleDebug
-./gradlew connectedDebugAndroidTest     # instrumented tests (device/emulator required)
+./gradlew connectedDebugAndroidTest     # instrumented tests (device/emulator required; CI runs core:database)
 ```
 
 The Gradle distribution is pinned by checksum in `gradle/wrapper/gradle-wrapper.properties`;

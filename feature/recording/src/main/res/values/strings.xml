@@ -10,6 +10,7 @@
     <string name="gps_searching">Searching for GPS…</string>
     <string name="gps_good">GPS ready · ±%1$d m</string>
     <string name="gps_poor">Weak GPS · ±%1$d m</string>
+    <string name="gps_network">No GPS yet · network location ±%1$d m</string>
     <string name="gps_off">Location is off</string>
     <string name="paused">Paused</string>
 

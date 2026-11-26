@@ -8,7 +8,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
-import app.paceon.core.common.MAX_FIX_ACCURACY_M
 import app.paceon.core.data.SettingsRepository
 import app.paceon.core.location.GpsStatus
 import app.paceon.core.location.LocationEvent
@@ -37,11 +36,12 @@ fun NavGraphBuilder.recordScreen(onFinished: (activityId: String) -> Unit) {
     composable<RecordRoute> { RecordScreen(onFinished) }
 }
 
-/** GPS state shown before starting, so the user can wait for a good fix. */
-internal data class Preview(val fix: TrackPoint? = null, val gpsEnabled: Boolean = true) {
-    val status: GpsStatus
-        get() = if ((fix?.hAccuracy ?: Float.MAX_VALUE) <= MAX_FIX_ACCURACY_M) GpsStatus.GOOD else GpsStatus.POOR
-}
+/** Location state shown before starting, so the user can wait for a good fix. */
+internal data class Preview(
+    val fix: TrackPoint? = null,
+    val status: GpsStatus = GpsStatus.SEARCHING,
+    val gpsEnabled: Boolean = true,
+)
 
 @HiltViewModel
 internal class RecordViewModel @Inject constructor(
@@ -68,7 +68,7 @@ internal class RecordViewModel @Inject constructor(
                         .catch { /* permission revoked meanwhile: refreshPermission shows the prompt */ }
                         .scan(Preview(gpsEnabled = locationSource.isGpsEnabled())) { preview, event ->
                             when (event) {
-                                is LocationEvent.Fix -> preview.copy(fix = event.point, gpsEnabled = true)
+                                is LocationEvent.Fix -> preview.copy(fix = event.point, status = event.status, gpsEnabled = true)
                                 LocationEvent.ProviderEnabled -> preview.copy(gpsEnabled = true)
                                 LocationEvent.ProviderDisabled -> Preview(gpsEnabled = false)
                             }

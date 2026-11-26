@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Network location fallback while GPS has no fix (Record screen shows "network location");
+  network fixes pass the same 20 m accuracy filter before they are recorded.
+
 ### Added (Phase 3 — GPS recording)
 - GPS recording (run, ride, walk, hike) with the platform `LocationManager`: start, pause,
   resume, finish (save or discard), live time/distance/pace or speed, GPS status, live route map.

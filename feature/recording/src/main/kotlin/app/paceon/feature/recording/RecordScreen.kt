@@ -138,7 +138,7 @@ private fun IdleContent(viewModel: RecordViewModel, preview: Preview, styleUrl: 
         MapArea(styleUrl, route = emptyList(), position = preview.fix, Modifier.weight(1f))
         Panel {
             if (preview.gpsEnabled) {
-                GpsLine(if (preview.fix == null) GpsStatus.SEARCHING else preview.status, preview.fix?.hAccuracy)
+                GpsLine(preview.status, preview.fix?.hAccuracy)
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.location_off), Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
@@ -297,6 +297,7 @@ private fun GpsLine(status: GpsStatus, accuracyM: Float?) {
     val (text, isProblem) = when (status) {
         GpsStatus.GOOD -> stringResource(R.string.gps_good, meters) to false
         GpsStatus.POOR -> stringResource(R.string.gps_poor, meters) to true
+        GpsStatus.NETWORK -> stringResource(R.string.gps_network, meters) to true
         GpsStatus.SEARCHING -> stringResource(R.string.gps_searching) to true
         GpsStatus.DISABLED -> stringResource(R.string.gps_off) to true
     }

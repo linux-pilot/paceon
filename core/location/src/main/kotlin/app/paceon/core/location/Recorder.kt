@@ -64,7 +64,8 @@ private val ActivityType.maxSpeedMps: Double
 private val ActivityType.defaultIntervalS: Int
     get() = if (this == ActivityType.WALK || this == ActivityType.HIKE) 2 else 1
 
-enum class GpsStatus { SEARCHING, POOR, GOOD, DISABLED }
+/** NETWORK: GPS has no recent fix; the position comes from Wi-Fi/cell and is coarser. */
+enum class GpsStatus { SEARCHING, POOR, GOOD, NETWORK, DISABLED }
 
 sealed interface RecordingState {
     /** Checking the database for an unfinished recording. */
@@ -342,7 +343,7 @@ class Recorder @Inject constructor(
                     distanceM = currentTrack.distanceM,
                     movingTimeS = currentTrack.movingTimeMs / 1000,
                     currentSpeedMps = fix.speed.takeIf { usable },
-                    gps = if (usable) GpsStatus.GOOD else GpsStatus.POOR,
+                    gps = event.status,
                     accuracyM = fix.hAccuracy,
                     route = if (point != null) a.route + point else a.route,
                 )

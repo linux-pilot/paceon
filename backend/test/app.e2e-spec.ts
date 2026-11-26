@@ -47,19 +47,21 @@ function mailLink(to: string): string {
 
 interface Account {
   id: string;
+  username: string;
   email: string;
   token: string;
   refreshToken: string;
 }
 
-async function signUp(): Promise<Account> {
+async function signUp(username?: string): Promise<Account> {
   const n = randomUUID().slice(0, 8);
   const email = `u${n}@example.test`;
-  await api().post('/api/v1/auth/register').send({ email, username: `u_${n}`, password: PASSWORD }).expect(201);
+  username ??= `u_${n}`;
+  await api().post('/api/v1/auth/register').send({ email, username, password: PASSWORD }).expect(201);
   await api().get(mailLink(email)).expect(200);
   const login = await api().post('/api/v1/auth/login').send({ email, password: PASSWORD }).expect(200);
   const me = await api().get('/api/v1/me').set(bearer(login.body.accessToken)).expect(200);
-  return { id: me.body.id, email, token: login.body.accessToken, refreshToken: login.body.refreshToken };
+  return { id: me.body.id, username, email, token: login.body.accessToken, refreshToken: login.body.refreshToken };
 }
 
 function activity(over: Record<string, unknown> = {}) {
@@ -87,6 +89,33 @@ const line = (lon = 13) =>
 
 const put = (account: Account, body: { activity: { id: string } & Record<string, unknown> } & Record<string, unknown>) =>
   api().put(`/api/v1/activities/${body.activity.id}`).set(bearer(account.token)).send(body);
+
+/** Requests of `account` under /api/v1. */
+const by = (account: Account) => ({
+  get: (path: string) => api().get(`/api/v1${path}`).set(bearer(account.token)),
+  put: (path: string) => api().put(`/api/v1${path}`).set(bearer(account.token)),
+  post: (path: string) => api().post(`/api/v1${path}`).set(bearer(account.token)),
+  patch: (path: string) => api().patch(`/api/v1${path}`).set(bearer(account.token)),
+  del: (path: string) => api().delete(`/api/v1${path}`).set(bearer(account.token)),
+});
+
+/** Activity ids of a `Page<FeedItem>` response. */
+const itemIds = (res: { body: { items: { activity: { id: string } }[] } }) => res.body.items.map((i) => i.activity.id);
+
+async function exportZip(account: Account): Promise<AdmZip> {
+  const res = await api()
+    .get('/api/v1/me/export')
+    .set(bearer(account.token))
+    .buffer(true)
+    .parse((r, done) => {
+      const chunks: Buffer[] = [];
+      r.on('data', (c: Buffer) => chunks.push(c));
+      r.on('end', () => done(null, Buffer.concat(chunks)));
+    })
+    .expect(200);
+  expect(res.headers['content-type']).toBe('application/zip');
+  return new AdmZip(res.body as Buffer);
+}
 
 describe('auth', () => {
   it('registers, verifies, logs in, rotates refresh tokens, detects reuse and logs out', async () => {
@@ -165,11 +194,12 @@ describe('privacy', () => {
     }
     await api().get(`/api/v1/activities/${randomUUID()}`).set(bearer(other.token)).expect(404);
     const list = await api().get(`/api/v1/users/${owner.id}/activities`).set(bearer(other.token)).expect(200);
-    expect(list.body.items.map((a: { id: string }) => a.id)).toEqual([publicRun.id]);
+    expect(itemIds(list)).toEqual([publicRun.id]);
+    expect(list.body.items[0]).toMatchObject({ owner: { id: owner.id }, hasTrack: true, kudosCount: 0, commentCount: 0, kudoed: false });
     const own = await api().get(`/api/v1/users/${owner.id}/activities?limit=2`).set(bearer(owner.token)).expect(200);
-    expect(own.body.items.map((a: { id: string }) => a.id)).toEqual([followersRun.id, privateRun.id]);
+    expect(itemIds(own)).toEqual([followersRun.id, privateRun.id]);
     const rest = await api().get(`/api/v1/users/${owner.id}/activities?limit=2&cursor=${own.body.nextCursor}`).set(bearer(owner.token)).expect(200);
-    expect(rest.body).toEqual({ items: [expect.objectContaining({ id: publicRun.id })], nextCursor: null });
+    expect(rest.body).toEqual({ items: [expect.objectContaining({ activity: expect.objectContaining({ id: publicRun.id }) })], nextCursor: null });
   });
 
   it('filters a PUBLIC track for others and returns the raw track to the owner', async () => {
@@ -201,7 +231,7 @@ describe('privacy', () => {
     const me = await api().patch('/api/v1/me').set(bearer(owner.token)).send({ profileVisibility: 'PRIVATE', displayName: 'Owner', bio: 'Hi' }).expect(200);
     expect(me.body).toMatchObject({ profileVisibility: 'PRIVATE', displayName: 'Owner', hasPhoto: true });
     const profile = (await api().get(`/api/v1/users/${owner.id}`).set(bearer(other.token)).expect(200)).body;
-    expect(profile).toEqual({ id: owner.id, username: expect.any(String), restricted: true });
+    expect(profile).toEqual({ id: owner.id, username: expect.any(String), restricted: true, followStatus: 'NONE', followsYou: false });
     await api().get(`/api/v1/users/${owner.id}/photo`).set(bearer(other.token)).expect(404);
     await api().get(`/api/v1/activities/${publicRun.id}`).set(bearer(other.token)).expect(404);
     await api().get(`/api/v1/activities/${publicRun.id}/track`).set(bearer(other.token)).expect(404);
@@ -335,19 +365,9 @@ describe('account', () => {
     await put(user, { activity: gym }).expect(200);
     await api().post('/api/v1/me/privacy-zones').set(bearer(user.token)).send({ lat: 52, lon: 13, radiusM: 500 }).expect(201);
 
-    const res = await api()
-      .get('/api/v1/me/export')
-      .set(bearer(user.token))
-      .buffer(true)
-      .parse((r, done) => {
-        const chunks: Buffer[] = [];
-        r.on('data', (c: Buffer) => chunks.push(c));
-        r.on('end', () => done(null, Buffer.concat(chunks)));
-      })
-      .expect(200);
-    expect(res.headers['content-type']).toBe('application/zip');
-    const zip = new AdmZip(res.body as Buffer);
-    expect(zip.getEntries().map((e) => e.entryName).sort()).toEqual(['account.json', 'activities.json', `gpx/${run.id}.gpx`]);
+    const zip = await exportZip(user);
+    expect(zip.getEntries().map((e) => e.entryName).sort()).toEqual(['account.json', 'activities.json', `gpx/${run.id}.gpx`, 'social.json']);
+    expect(JSON.parse(zip.readAsText('social.json'))).toEqual({ following: [], followers: [], comments: [] });
     const account = JSON.parse(zip.readAsText('account.json'));
     expect(account).toMatchObject({ id: user.id, email: user.email, privacyZones: [{ lat: 52, lon: 13, radiusM: 500 }] });
     const activities = JSON.parse(zip.readAsText('activities.json'));
@@ -378,5 +398,345 @@ describe('account', () => {
     expect(counts).toEqual({ users: 0, activities: 0, points: 0, zones: 0, tokens: 0, mails: 0 });
     await api().get('/api/v1/me').set(bearer(user.token)).expect(401);
     await api().post('/api/v1/auth/login').send({ email: user.email, password: PASSWORD }).expect(401);
+  });
+});
+
+describe('social', () => {
+  type Item = { type: string; actor: { id: string }; activityId: string | null; read: boolean };
+  const notifications = async (account: Account): Promise<Item[]> => (await by(account).get('/notifications').expect(200)).body.items;
+  const unread = async (account: Account): Promise<number> => (await by(account).get('/notifications/unread-count').expect(200)).body.count;
+  const userIds = (res: { body: { items: { id: string }[] } }) => res.body.items.map((u) => u.id);
+  const setProfile = (account: Account, profileVisibility: string) => by(account).patch('/me').send({ profileVisibility }).expect(200);
+
+  it('follows a PUBLIC profile at once, notifies, and unfollowing removes the notification', async () => {
+    const alice = await signUp();
+    const bob = await signUp();
+    expect((await by(bob).put(`/users/${alice.id}/follow`).expect(200)).body).toEqual({ status: 'ACCEPTED' });
+    expect((await by(bob).put(`/users/${alice.id}/follow`).expect(200)).body).toEqual({ status: 'ACCEPTED' });
+    expect((await by(bob).put(`/users/${bob.id}/follow`).expect(400)).body.code).toBe('VALIDATION_FAILED');
+    await by(bob).put(`/users/${randomUUID()}/follow`).expect(404);
+
+    expect(await unread(alice)).toBe(1);
+    expect(await notifications(alice)).toEqual([
+      { id: expect.any(String), type: 'FOLLOW', actor: { id: bob.id, username: bob.username, displayName: '', hasPhoto: false }, activityId: null, createdAt: expect.any(Number), read: false },
+    ]);
+    expect(await notifications(bob)).toEqual([]);
+
+    expect((await by(bob).get(`/users/${alice.id}`).expect(200)).body).toEqual({
+      id: alice.id, username: alice.username, restricted: false, followStatus: 'ACCEPTED', followsYou: false,
+      displayName: '', bio: '', hasPhoto: false, followerCount: 1, followingCount: 0,
+    });
+    expect((await by(alice).get(`/users/${bob.id}`).expect(200)).body).toMatchObject({ followStatus: 'NONE', followsYou: true, followingCount: 1 });
+    expect((await by(alice).get(`/users/${alice.id}`).expect(200)).body).toMatchObject({ followStatus: 'NONE', followsYou: false, restricted: false });
+    const carol = await signUp();
+    expect(userIds(await by(carol).get(`/users/${alice.id}/followers`).expect(200))).toEqual([bob.id]);
+    expect((await by(carol).get(`/users/${bob.id}/following`).expect(200)).body).toEqual({
+      items: [{ id: alice.id, username: alice.username, displayName: '', hasPhoto: false }], nextCursor: null,
+    });
+
+    await by(bob).del(`/users/${alice.id}/follow`).expect(204);
+    await by(bob).del(`/users/${alice.id}/follow`).expect(204);
+    expect(await unread(alice)).toBe(0);
+    expect(userIds(await by(carol).get(`/users/${alice.id}/followers`).expect(200))).toEqual([]);
+
+    // Toggling never piles notifications up; read-all marks them read.
+    for (let i = 0; i < 3; i++) {
+      await by(bob).put(`/users/${alice.id}/follow`).expect(200);
+      await by(bob).del(`/users/${alice.id}/follow`).expect(204);
+    }
+    await by(bob).put(`/users/${alice.id}/follow`).expect(200);
+    await by(carol).put(`/users/${alice.id}/follow`).expect(200);
+    expect(await unread(alice)).toBe(2);
+    await by(alice).post('/notifications/read').expect(204);
+    expect(await unread(alice)).toBe(0);
+    expect((await notifications(alice)).map((n) => [n.actor.id, n.read])).toEqual([[carol.id, true], [bob.id, true]]);
+
+    const first = (await by(alice).get('/notifications?limit=1').expect(200)).body;
+    const second = (await by(alice).get(`/notifications?limit=1&cursor=${first.nextCursor}`).expect(200)).body;
+    expect([first.items[0].actor.id, second.items[0].actor.id, second.nextCursor]).toEqual([carol.id, bob.id, null]);
+    const followers = (await by(alice).get(`/users/${alice.id}/followers?limit=1`).expect(200)).body;
+    expect(followers.items.map((u: { id: string }) => u.id)).toEqual([carol.id]);
+    expect(userIds(await by(alice).get(`/users/${alice.id}/followers?limit=1&cursor=${followers.nextCursor}`).expect(200))).toEqual([bob.id]);
+    await by(alice).get('/notifications?cursor=garbage').expect(400);
+    await by(alice).get(`/users/${alice.id}/followers?cursor=${Buffer.from(JSON.stringify([1.5, randomUUID()])).toString('base64url')}`).expect(400);
+  });
+
+  it('requests to follow a FOLLOWERS profile; only accepted followers see FOLLOWERS activities, nobody else PRIVATE ones', async () => {
+    const owner = await signUp();
+    const fan = await signUp();
+    const stranger = await signUp();
+    await setProfile(owner, 'FOLLOWERS');
+    const pub = activity({ startTime: 1_000 });
+    const fol = activity({ visibility: 'FOLLOWERS', startTime: 3_000 });
+    const priv = activity({ visibility: 'PRIVATE', startTime: 5_000 });
+    for (const a of [pub, fol, priv]) await put(owner, { activity: a, points: line() }).expect(200);
+    const fanRun = activity({ visibility: 'PRIVATE', startTime: 2_000 });
+    await put(fan, { activity: fanRun }).expect(200);
+
+    expect((await by(fan).put(`/users/${owner.id}/follow`).expect(200)).body).toEqual({ status: 'PENDING' });
+    expect((await notifications(owner)).map((n) => [n.type, n.actor.id])).toEqual([['FOLLOW_REQUEST', fan.id]]);
+    expect(userIds(await by(owner).get('/me/follow-requests').expect(200))).toEqual([fan.id]);
+    expect((await by(fan).get(`/users/${owner.id}`).expect(200)).body).toEqual({ id: owner.id, username: owner.username, restricted: true, followStatus: 'PENDING', followsYou: false });
+
+    for (const viewer of [fan, stranger]) {
+      for (const a of [pub, fol, priv]) {
+        await by(viewer).get(`/activities/${a.id}`).expect(404);
+        await by(viewer).get(`/feed/${a.id}`).expect(404);
+      }
+      expect((await by(viewer).get(`/users/${owner.id}/activities`).expect(200)).body).toEqual({ items: [], nextCursor: null });
+      expect((await by(viewer).get(`/users/${owner.id}/followers`).expect(200)).body).toEqual({ items: [], nextCursor: null });
+    }
+    expect(itemIds(await by(fan).get('/feed').expect(200))).toEqual([fanRun.id]);
+
+    await by(owner).post(`/me/follow-requests/${fan.id}/accept`).expect(204);
+    await by(owner).post(`/me/follow-requests/${fan.id}/accept`).expect(404);
+    await by(owner).post(`/me/follow-requests/${stranger.id}/accept`).expect(404);
+    expect(await notifications(owner)).toEqual([]);
+    expect((await notifications(fan)).map((n) => [n.type, n.actor.id])).toEqual([['FOLLOW_ACCEPTED', owner.id]]);
+    expect(userIds(await by(owner).get('/me/follow-requests').expect(200))).toEqual([]);
+
+    expect((await by(fan).get(`/users/${owner.id}`).expect(200)).body).toMatchObject({ restricted: false, followStatus: 'ACCEPTED', followerCount: 1 });
+    await by(fan).get(`/activities/${fol.id}`).expect(200);
+    expect((await by(fan).get(`/activities/${fol.id}/track`).expect(200)).body.length).toBeGreaterThan(0);
+    await by(fan).get(`/activities/${priv.id}`).expect(404);
+    await by(fan).get(`/feed/${priv.id}`).expect(404);
+    expect(itemIds(await by(fan).get(`/users/${owner.id}/activities`).expect(200))).toEqual([fol.id, pub.id]);
+    expect(itemIds(await by(fan).get('/feed').expect(200))).toEqual([fol.id, fanRun.id, pub.id]);
+    expect((await by(fan).get(`/feed/${fol.id}`).expect(200)).body).toMatchObject({ activity: { id: fol.id, visibility: 'FOLLOWERS' }, owner: { id: owner.id }, hasTrack: true });
+    expect(userIds(await by(stranger).get(`/users/${owner.id}/followers`).expect(200))).toEqual([]);
+    expect(userIds(await by(fan).get(`/users/${owner.id}/followers`).expect(200))).toEqual([fan.id]);
+    for (const a of [pub, fol]) await by(stranger).get(`/activities/${a.id}`).expect(404);
+
+    // Removing the follower takes it all back, including the acceptance notification.
+    await by(owner).del(`/me/followers/${fan.id}`).expect(204);
+    await by(owner).del(`/me/followers/${fan.id}`).expect(204);
+    await by(fan).get(`/activities/${fol.id}`).expect(404);
+    expect(itemIds(await by(fan).get('/feed').expect(200))).toEqual([fanRun.id]);
+    expect(await notifications(fan)).toEqual([]);
+  });
+
+  it('declines and withdraws requests; becoming PUBLIC accepts the pending ones', async () => {
+    const owner = await signUp();
+    const [a, b, c] = [await signUp(), await signUp(), await signUp()];
+    await setProfile(owner, 'FOLLOWERS');
+    for (const u of [a, b, c]) expect((await by(u).put(`/users/${owner.id}/follow`).expect(200)).body.status).toBe('PENDING');
+    expect(userIds(await by(owner).get('/me/follow-requests').expect(200))).toEqual([c.id, b.id, a.id]);
+
+    await by(owner).del(`/me/follow-requests/${a.id}`).expect(204);
+    await by(owner).del(`/me/follow-requests/${a.id}`).expect(204);
+    await by(b).del(`/users/${owner.id}/follow`).expect(204);
+    expect((await notifications(owner)).map((n) => n.actor.id)).toEqual([c.id]);
+    expect((await by(a).get(`/users/${owner.id}`).expect(200)).body.followStatus).toBe('NONE');
+
+    await setProfile(owner, 'PUBLIC');
+    expect((await by(c).get(`/users/${owner.id}`).expect(200)).body).toMatchObject({ followStatus: 'ACCEPTED', restricted: false });
+    expect((await notifications(c)).map((n) => [n.type, n.actor.id])).toEqual([['FOLLOW_ACCEPTED', owner.id]]);
+    expect(await notifications(owner)).toEqual([]);
+    expect(userIds(await by(owner).get('/me/follow-requests').expect(200))).toEqual([]);
+    expect(userIds(await by(owner).get(`/users/${owner.id}/followers`).expect(200))).toEqual([c.id]);
+  });
+
+  it('never shows a PRIVATE profile, not even to followers', async () => {
+    const owner = await signUp();
+    const follower = await signUp();
+    const run = activity();
+    await put(owner, { activity: run }).expect(200);
+    await by(follower).put(`/users/${owner.id}/follow`).expect(200);
+    await by(owner).patch('/me').send({ profileVisibility: 'PRIVATE', displayName: 'Hidden Name' }).expect(200);
+    expect((await by(follower).get(`/users/${owner.id}`).expect(200)).body).toEqual({ id: owner.id, username: owner.username, restricted: true, followStatus: 'ACCEPTED', followsYou: false });
+    await by(follower).get(`/activities/${run.id}`).expect(404);
+    await by(follower).get(`/feed/${run.id}`).expect(404);
+    await by(follower).put(`/activities/${run.id}/kudos`).expect(404);
+    expect(itemIds(await by(follower).get('/feed').expect(200))).toEqual([]);
+    expect(itemIds(await by(follower).get(`/users/${owner.id}/activities`).expect(200))).toEqual([]);
+    expect(userIds(await by(follower).get(`/users/${follower.id}/following`).expect(200))).toEqual([owner.id]);
+    expect((await by(follower).get(`/users/${follower.id}/following`).expect(200)).body.items[0].displayName).toBe('');
+    expect((await by(follower).get(`/users/${owner.id}/following`).expect(200)).body.items).toEqual([]);
+  });
+
+  it('pages the feed by start time, including own activities, without unfollowed users', async () => {
+    const me = await signUp();
+    const friend = await signUp();
+    const stranger = await signUp();
+    await by(me).put(`/users/${friend.id}/follow`).expect(200);
+    const runs = [10, 20, 30, 40, 50].map((t) => activity({ startTime: t * 1000, visibility: t % 20 ? 'PUBLIC' : 'PRIVATE' }));
+    for (const r of runs) await put(r.startTime % 20_000 ? friend : me, { activity: r }).expect(200);
+    await put(friend, { activity: activity({ startTime: 60_000, visibility: 'PRIVATE' }) }).expect(200);
+    await put(stranger, { activity: activity({ startTime: 45_000 }) }).expect(200);
+
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    let pages = 0;
+    do {
+      const page: { body: { items: { activity: { id: string } }[]; nextCursor: string | null } } = await by(me).get(`/feed?limit=2${cursor ? `&cursor=${cursor}` : ''}`).expect(200);
+      seen.push(...itemIds(page));
+      cursor = page.body.nextCursor;
+      pages++;
+    } while (cursor);
+    expect(seen).toEqual([...runs].reverse().map((r) => r.id));
+    expect(pages).toBe(3);
+    await by(me).get('/feed?cursor=nonsense').expect(400);
+    await by(me).get('/feed?limit=51').expect(400);
+  });
+
+  it('gives kudos idempotently and counts them in feed items', async () => {
+    const owner = await signUp();
+    const fan = await signUp();
+    const run = activity();
+    const hidden = activity({ visibility: 'PRIVATE' });
+    await put(owner, { activity: run }).expect(200);
+    await put(owner, { activity: hidden }).expect(200);
+
+    await by(fan).put(`/activities/${run.id}/kudos`).expect(204);
+    await by(fan).put(`/activities/${run.id}/kudos`).expect(204);
+    expect((await by(owner).put(`/activities/${run.id}/kudos`).expect(400)).body.code).toBe('VALIDATION_FAILED');
+    await by(fan).put(`/activities/${hidden.id}/kudos`).expect(404);
+    await by(fan).del(`/activities/${hidden.id}/kudos`).expect(404);
+    await by(fan).get(`/activities/${hidden.id}/kudos`).expect(404);
+    await by(fan).put(`/activities/${randomUUID()}/kudos`).expect(404);
+
+    expect((await notifications(owner)).map((n) => [n.type, n.actor.id, n.activityId])).toEqual([['KUDOS', fan.id, run.id]]);
+    expect((await by(fan).get(`/feed/${run.id}`).expect(200)).body).toMatchObject({ kudosCount: 1, kudoed: true, commentCount: 0 });
+    expect((await by(owner).get(`/feed/${run.id}`).expect(200)).body).toMatchObject({ kudosCount: 1, kudoed: false });
+    expect((await by(owner).get('/feed').expect(200)).body.items.find((i: { activity: { id: string } }) => i.activity.id === run.id)).toMatchObject({ kudosCount: 1 });
+    expect(userIds(await by(owner).get(`/activities/${run.id}/kudos`).expect(200))).toEqual([fan.id]);
+
+    await by(fan).del(`/activities/${run.id}/kudos`).expect(204);
+    await by(fan).del(`/activities/${run.id}/kudos`).expect(204);
+    expect(await notifications(owner)).toEqual([]);
+    expect((await by(fan).get(`/feed/${run.id}`).expect(200)).body).toMatchObject({ kudosCount: 0, kudoed: false });
+  });
+
+  it('creates, lists and deletes comments with author and owner permissions', async () => {
+    const owner = await signUp();
+    const fan = await signUp();
+    const stranger = await signUp();
+    const run = activity();
+    const hidden = activity({ visibility: 'FOLLOWERS' });
+    await put(owner, { activity: run }).expect(200);
+    await put(owner, { activity: hidden }).expect(200);
+
+    const first = (await by(fan).post(`/activities/${run.id}/comments`).send({ text: '  Nice run  ' }).expect(201)).body;
+    expect(first).toEqual({
+      id: expect.any(String), activityId: run.id, text: 'Nice run', createdAt: expect.any(Number), canDelete: true,
+      author: { id: fan.id, username: fan.username, displayName: '', hasPhoto: false },
+    });
+    for (const text of ['   ', 'x'.repeat(1001), 42]) {
+      expect((await by(fan).post(`/activities/${run.id}/comments`).send({ text }).expect(400)).body.code).toBe('VALIDATION_FAILED');
+    }
+    await by(fan).post(`/activities/${hidden.id}/comments`).send({ text: 'Hi' }).expect(404);
+    await by(fan).get(`/activities/${hidden.id}/comments`).expect(404);
+    const second = (await by(stranger).post(`/activities/${run.id}/comments`).send({ text: 'x'.repeat(1000) }).expect(201)).body;
+    await by(owner).post(`/activities/${run.id}/comments`).send({ text: 'Thanks' }).expect(201);
+    expect((await notifications(owner)).map((n) => [n.type, n.actor.id])).toEqual([['COMMENT', stranger.id], ['COMMENT', fan.id]]);
+
+    const list = (await by(stranger).get(`/activities/${run.id}/comments`).expect(200)).body;
+    expect(list.items.map((c: { id: string; canDelete: boolean }) => [c.id, c.canDelete])).toEqual([[first.id, false], [second.id, true], [expect.any(String), false]]);
+    expect((await by(owner).get(`/activities/${run.id}/comments`).expect(200)).body.items.every((c: { canDelete: boolean }) => c.canDelete)).toBe(true);
+    const page = (await by(fan).get(`/activities/${run.id}/comments?limit=2`).expect(200)).body;
+    const rest = (await by(fan).get(`/activities/${run.id}/comments?limit=2&cursor=${page.nextCursor}`).expect(200)).body;
+    expect([...page.items, ...rest.items].map((c: { id: string }) => c.id)).toEqual(list.items.map((c: { id: string }) => c.id));
+    expect(rest.nextCursor).toBeNull();
+    expect((await by(fan).get(`/feed/${run.id}`).expect(200)).body.commentCount).toBe(3);
+
+    await by(stranger).del(`/activities/${run.id}/comments/${first.id}`).expect(404);
+    await by(fan).del(`/activities/${hidden.id}/comments/${first.id}`).expect(404);
+    await by(owner).del(`/activities/${run.id}/comments/${first.id}`).expect(204);
+    await by(owner).del(`/activities/${run.id}/comments/${first.id}`).expect(404);
+    await by(stranger).del(`/activities/${run.id}/comments/${second.id}`).expect(204);
+    expect(await notifications(owner)).toEqual([]);
+    expect((await by(fan).get(`/feed/${run.id}`).expect(200)).body.commentCount).toBe(1);
+  });
+
+  it('removes kudos, comments and their notifications when an activity is tombstoned', async () => {
+    const owner = await signUp();
+    const fan = await signUp();
+    const run = activity();
+    await put(owner, { activity: run }).expect(200);
+    await by(fan).put(`/activities/${run.id}/kudos`).expect(204);
+    await by(fan).post(`/activities/${run.id}/comments`).send({ text: 'Great' }).expect(201);
+    await by(owner).del(`/activities/${run.id}`).expect(204);
+
+    const [counts] = await app.get(DataSource).query(
+      `SELECT (SELECT count(*) FROM kudos WHERE activity_id = $1)::int AS kudos,
+              (SELECT count(*) FROM comments WHERE activity_id = $1)::int AS comments,
+              (SELECT count(*) FROM notifications WHERE recipient_id = $2)::int AS notifications`,
+      [run.id, owner.id],
+    );
+    expect(counts).toEqual({ kudos: 0, comments: 0, notifications: 0 });
+    await by(fan).get(`/feed/${run.id}`).expect(404);
+    await by(fan).put(`/activities/${run.id}/kudos`).expect(404);
+    await by(fan).get(`/activities/${run.id}/comments`).expect(404);
+  });
+
+  it('searches usernames by prefix and visible display names', async () => {
+    const tag = randomUUID().replace(/-/g, '').slice(0, 8);
+    const searcher = await signUp();
+    const beta = await signUp(`s${tag}_beta`);
+    const alpha = await signUp(`s${tag}_alpha`);
+    const prefixed = await signUp(`q${tag}_d`);
+    const named = await signUp();
+    await by(named).patch('/me').send({ displayName: `Zed Q${tag.toUpperCase()} Lee` }).expect(200);
+
+    const search = async (query: string, account = searcher) => (await by(account).get('/users').query({ query }).expect(200)).body.items;
+    expect(await search(`S${tag}`)).toEqual([
+      { id: alpha.id, username: alpha.username, displayName: '', hasPhoto: false },
+      { id: beta.id, username: beta.username, displayName: '', hasPhoto: false },
+    ]);
+    expect((await search(`  s${tag}_a  `)).map((u: { id: string }) => u.id)).toEqual([alpha.id]);
+    expect((await search(`s${tag}`, alpha)).map((u: { id: string }) => u.id)).toEqual([beta.id]);
+    expect((await search(`q${tag}`)).map((u: { id: string }) => u.id)).toEqual([prefixed.id, named.id]);
+    expect((await by(searcher).get('/users').query({ query: `s${tag}`, limit: 1 }).expect(200)).body.items).toHaveLength(1);
+    // LIKE wildcards are literal.
+    expect(await search(`s${tag}%`)).toEqual([]);
+    expect(await search(`s${tag.slice(0, 6)}__`)).toEqual([]);
+    for (const u of await search('__')) expect(u.username.startsWith('__')).toBe(true);
+
+    await setProfile(named, 'PRIVATE');
+    expect((await search(`q${tag}`)).map((u: { id: string }) => u.id)).toEqual([prefixed.id]);
+    await setProfile(prefixed, 'FOLLOWERS');
+    expect(await search(`q${tag}_`)).toEqual([{ id: prefixed.id, username: prefixed.username, displayName: '', hasPhoto: false }]);
+
+    for (const query of ['a', ' a ', 'x'.repeat(31), '']) {
+      expect((await by(searcher).get('/users').query({ query }).expect(400)).body.code).toBe('VALIDATION_FAILED');
+    }
+    await by(searcher).get('/users').expect(400);
+  });
+
+  it('exports social.json and deletes follows, kudos, comments and notifications with the account', async () => {
+    const user = await signUp();
+    const followed = await signUp();
+    const fan = await signUp();
+    const pending = await signUp();
+    await setProfile(pending, 'FOLLOWERS');
+    const theirs = activity();
+    const mine = activity();
+    await put(followed, { activity: theirs }).expect(200);
+    await put(user, { activity: mine }).expect(200);
+    await by(user).put(`/users/${followed.id}/follow`).expect(200);
+    await by(user).put(`/users/${pending.id}/follow`).expect(200);
+    await by(fan).put(`/users/${user.id}/follow`).expect(200);
+    await by(user).put(`/activities/${theirs.id}/kudos`).expect(204);
+    const comment = (await by(user).post(`/activities/${theirs.id}/comments`).send({ text: 'Mine' }).expect(201)).body;
+    await by(fan).put(`/activities/${mine.id}/kudos`).expect(204);
+    await by(fan).post(`/activities/${mine.id}/comments`).send({ text: 'Yours' }).expect(201);
+
+    const zip = await exportZip(user);
+    expect(JSON.parse(zip.readAsText('social.json'))).toEqual({
+      following: [followed.username],
+      followers: [fan.username],
+      comments: [{ activityId: theirs.id, text: 'Mine', createdAt: comment.createdAt }],
+    });
+
+    await by(user).del('/me').send({ password: PASSWORD }).expect(204);
+    const [counts] = await app.get(DataSource).query(
+      `SELECT (SELECT count(*) FROM follows WHERE follower_id = $1 OR followee_id = $1)::int AS follows,
+              (SELECT count(*) FROM kudos WHERE user_id = $1 OR activity_id = $2)::int AS kudos,
+              (SELECT count(*) FROM comments WHERE user_id = $1 OR activity_id = $2)::int AS comments,
+              (SELECT count(*) FROM notifications WHERE recipient_id = $1 OR actor_id = $1)::int AS notifications`,
+      [user.id, mine.id],
+    );
+    expect(counts).toEqual({ follows: 0, kudos: 0, comments: 0, notifications: 0 });
+    expect((await by(followed).get(`/feed/${theirs.id}`).expect(200)).body).toMatchObject({ kudosCount: 0, commentCount: 0 });
   });
 });

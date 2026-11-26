@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -54,16 +55,19 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.paceon.core.data.AccountException
 import app.paceon.core.data.AccountRepository
 import app.paceon.core.data.MAX_BIO_LENGTH
 import app.paceon.core.data.MAX_DISPLAY_NAME_LENGTH
+import app.paceon.core.data.SocialRepository
 import app.paceon.core.data.SyncManager
 import app.paceon.core.data.SyncStatus
 import app.paceon.core.data.USERNAME_REGEX
 import app.paceon.core.network.MeDto
+import app.paceon.core.network.PublicUser
 import app.paceon.core.network.UpdateMeRequest
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -77,6 +81,7 @@ import javax.inject.Inject
 internal class ProfileViewModel @Inject constructor(
     private val account: AccountRepository,
     private val syncManager: SyncManager,
+    private val social: SocialRepository,
 ) : ViewModel() {
     val session = account.session
     val syncStatus = syncManager.status
@@ -91,6 +96,10 @@ internal class ProfileViewModel @Inject constructor(
     var busy by mutableStateOf(false)
         private set
     var notice by mutableStateOf<Notice?>(null)
+        private set
+
+    /** The own profile as others see it, for follower counts; null until loaded. */
+    var publicProfile by mutableStateOf<PublicUser?>(null)
         private set
 
     // Edited profile text; filled from [me].
@@ -114,6 +123,18 @@ internal class ProfileViewModel @Inject constructor(
                 loadPhoto()
             } catch (e: AccountException) {
                 loadError = e
+            }
+        }
+    }
+
+    /** Also on every return to the screen: answering follow requests changes the counts. */
+    fun loadCounts() {
+        val userId = session.value?.userId ?: return
+        viewModelScope.launch {
+            try {
+                publicProfile = social.user(userId)
+            } catch (_: AccountException) {
+                // counts are optional; the lists still open
             }
         }
     }
@@ -211,6 +232,9 @@ internal fun ProfileScreen(
     onBack: () -> Unit,
     onPrivacy: () -> Unit,
     onSignedOut: () -> Unit,
+    onOpenFollowers: (userId: String) -> Unit,
+    onOpenFollowing: (userId: String) -> Unit,
+    onOpenFollowRequests: () -> Unit,
     viewModel: ProfileViewModel = hiltViewModel(),
 ) {
     val session by viewModel.session.collectAsStateWithLifecycle()
@@ -221,6 +245,10 @@ internal fun ProfileScreen(
         if (session != null) wasSignedIn = true else if (wasSignedIn) onSignedOut()
     }
     NoticeEffect(viewModel.notice, snackbar, viewModel::noticeShown)
+    LifecycleResumeEffect(Unit) {
+        viewModel.loadCounts()
+        onPauseOrDispose {}
+    }
 
     Scaffold(
         topBar = { BackTopBar(stringResource(R.string.profile_title), onBack) },
@@ -243,6 +271,18 @@ internal fun ProfileScreen(
                 verticalArrangement = Arrangement.spacedBy(32.dp),
             ) {
                 ProfileHeader(viewModel, me)
+                Section(stringResource(R.string.social_section)) {
+                    val counts = viewModel.publicProfile
+                    Row {
+                        TextButton(onClick = { onOpenFollowers(me.id) }) {
+                            Text(counts?.followerCount?.let { pluralStringResource(R.plurals.follower_count, it, it) } ?: stringResource(R.string.followers))
+                        }
+                        TextButton(onClick = { onOpenFollowing(me.id) }) {
+                            Text(counts?.followingCount?.let { stringResource(R.string.following_count, it) } ?: stringResource(R.string.following))
+                        }
+                    }
+                    OutlinedButton(onClick = onOpenFollowRequests) { Text(stringResource(R.string.follow_requests)) }
+                }
                 ProfileFields(viewModel)
                 Section(stringResource(R.string.privacy_section)) {
                     Text(stringResource(R.string.privacy_summary), style = MaterialTheme.typography.bodyMedium)

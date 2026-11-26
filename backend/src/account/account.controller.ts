@@ -2,9 +2,10 @@ import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post, Pu
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiProduces, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import type { Response } from 'express';
-import { ActivitiesService } from '../activities/activities.service.js';
 import { AuthGuard, parseLimit, UserId, UuidParam } from '../common.js';
-import { ActivityPage, MeDto, NewPrivacyZone, PasswordRequest, PrivacyZoneDto, PublicUserDto, UpdateMeRequest } from '../dto.js';
+import { FeedPage, MeDto, NewPrivacyZone, PasswordRequest, PrivacyZoneDto, PublicUserDto, UpdateMeRequest } from '../dto.js';
+import { FeedService } from '../social/feed.service.js';
+import { SocialService } from '../social/social.service.js';
 import { AccountService } from './account.service.js';
 
 @ApiTags('account')
@@ -77,12 +78,13 @@ export class MeController {
 export class UsersController {
   constructor(
     private readonly account: AccountService,
-    private readonly activities: ActivitiesService,
+    private readonly social: SocialService,
+    private readonly feed: FeedService,
   ) {}
 
   @Get()
   user(@UserId() viewerId: string, @Param('userId', UuidParam) userId: string): Promise<PublicUserDto> {
-    return this.account.publicUser(viewerId, userId);
+    return this.social.publicUser(viewerId, userId);
   }
 
   @Get('photo')
@@ -101,7 +103,7 @@ export class UsersController {
     @Param('userId', UuidParam) userId: string,
     @Query('cursor') cursor?: string,
     @Query('limit') limit?: string,
-  ): Promise<ActivityPage> {
-    return this.activities.listForUser(viewerId, userId, cursor, parseLimit(limit, 20, 100));
+  ): Promise<FeedPage> {
+    return this.feed.userActivities(viewerId, userId, cursor, parseLimit(limit, 20, 100));
   }
 }

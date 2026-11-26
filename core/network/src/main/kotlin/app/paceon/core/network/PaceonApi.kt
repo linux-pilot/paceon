@@ -41,6 +41,31 @@ interface PaceonApi {
     @DELETE("api/v1/activities/{id}") suspend fun deleteActivity(@Path("id") id: String)
     @GET("api/v1/activities/{id}/track") suspend fun track(@Path("id") id: String): List<TrackPointDto>
     @GET("api/v1/sync/changes") suspend fun changes(@Query("cursor") cursor: String?, @Query("limit") limit: Int = 200): ChangesPage
+
+    @GET("api/v1/users/{id}") suspend fun user(@Path("id") userId: String): PublicUser
+    @GET("api/v1/users/{id}/activities") suspend fun userActivities(@Path("id") userId: String, @Query("cursor") cursor: String?): Page<FeedItem>
+    @GET("api/v1/users") suspend fun searchUsers(@Query("query") query: String): Page<UserSummary>
+    @PUT("api/v1/users/{id}/follow") suspend fun follow(@Path("id") userId: String): FollowResult
+    @DELETE("api/v1/users/{id}/follow") suspend fun unfollow(@Path("id") userId: String)
+    @GET("api/v1/users/{id}/followers") suspend fun followers(@Path("id") userId: String, @Query("cursor") cursor: String?): Page<UserSummary>
+    @GET("api/v1/users/{id}/following") suspend fun following(@Path("id") userId: String, @Query("cursor") cursor: String?): Page<UserSummary>
+    @GET("api/v1/me/follow-requests") suspend fun followRequests(@Query("cursor") cursor: String?): Page<UserSummary>
+    @POST("api/v1/me/follow-requests/{id}/accept") suspend fun acceptFollowRequest(@Path("id") userId: String)
+    @DELETE("api/v1/me/follow-requests/{id}") suspend fun declineFollowRequest(@Path("id") userId: String)
+    @DELETE("api/v1/me/followers/{id}") suspend fun removeFollower(@Path("id") userId: String)
+
+    @GET("api/v1/feed") suspend fun feed(@Query("cursor") cursor: String?): Page<FeedItem>
+    @GET("api/v1/feed/{id}") suspend fun feedItem(@Path("id") activityId: String): FeedItem
+    @PUT("api/v1/activities/{id}/kudos") suspend fun giveKudos(@Path("id") activityId: String)
+    @DELETE("api/v1/activities/{id}/kudos") suspend fun removeKudos(@Path("id") activityId: String)
+    @GET("api/v1/activities/{id}/kudos") suspend fun kudos(@Path("id") activityId: String, @Query("cursor") cursor: String?): Page<UserSummary>
+    @GET("api/v1/activities/{id}/comments") suspend fun comments(@Path("id") activityId: String, @Query("cursor") cursor: String?): Page<CommentDto>
+    @POST("api/v1/activities/{id}/comments") suspend fun addComment(@Path("id") activityId: String, @Body body: NewComment): CommentDto
+    @DELETE("api/v1/activities/{id}/comments/{commentId}") suspend fun deleteComment(@Path("id") activityId: String, @Path("commentId") commentId: String)
+
+    @GET("api/v1/notifications") suspend fun notifications(@Query("cursor") cursor: String?): Page<NotificationDto>
+    @GET("api/v1/notifications/unread-count") suspend fun unreadCount(): UnreadCount
+    @POST("api/v1/notifications/read") suspend fun markNotificationsRead()
 }
 
 /** The signed-in account, or null. */

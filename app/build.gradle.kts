@@ -33,6 +33,7 @@ dependencies {
     implementation(project(":feature:profile"))
     implementation(project(":feature:recording"))
     implementation(project(":feature:settings"))
+    implementation(project(":feature:social"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.hilt.android)

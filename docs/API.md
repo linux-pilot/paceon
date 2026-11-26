@@ -48,18 +48,23 @@ Mail links point to `${PUBLIC_BASE_URL}`; verification links live 24 h, reset li
 | GET | `/api/v1/me/privacy-zones` | — | `[PrivacyZone]` |
 | POST | `/api/v1/me/privacy-zones` | `{lat, lon, radiusM (100–2000)}` | `PrivacyZone` (at most 10 per user) |
 | DELETE | `/api/v1/me/privacy-zones/{id}` | — | 204 |
-| GET | `/api/v1/users/{userId}` | — | `{id, username, displayName, bio, hasPhoto, restricted}`; when the profile is not visible to the caller only `{id, username, restricted: true}` |
+| GET | `/api/v1/users/{userId}` | — | `PublicUser` (see Social) |
 | GET | `/api/v1/users/{userId}/photo` | — | `image/jpeg`; 404 when absent or not visible |
-| GET | `/api/v1/users/{userId}/activities?cursor=&limit=` | — | `{items: [ActivityDto], nextCursor}`, newest first, only activities visible to the caller |
+| GET | `/api/v1/users/{userId}/activities?cursor=&limit=` | — | `{items: [FeedItem], nextCursor}`, newest first, only activities visible to the caller; empty when the profile is not visible |
 
 `PrivacyZone = {id, lat, lon, radiusM}`.
 
 ## Privacy rules (enforced by the server, never by clients)
 
-- Visibility for a non-owner: `PUBLIC` is visible to every signed-in user; `FOLLOWERS` and
-  `PRIVATE` are visible to the owner only until follows exist (Phase 6). A `PRIVATE` or
-  `FOLLOWERS` profile hides the profile details and all activities from others.
-- An activity that is not visible answers 404, exactly like a missing one.
+"Follower" below always means an accepted follow (Social); pending requests grant nothing.
+
+- Profile: visible to its owner; a `PUBLIC` profile to every signed-in user; a `FOLLOWERS`
+  profile to its followers; a `PRIVATE` profile to nobody else. A profile that is not visible
+  hides its details (display name, bio, photo, counts) and all its activities.
+- Activity, for a non-owner whose profile view is allowed: `PUBLIC` is visible; `FOLLOWERS` is
+  visible to followers of the owner; `PRIVATE` never.
+- An activity that is not visible answers 404, exactly like a missing one; so do its track, kudos
+  and comments. Feed, profile lists and notifications apply the same rules.
 - Tracks for non-owners are filtered before they leave the API: points within the owner's
   `hideStartFinishM` of the first and of the last point are removed, points inside any of the
   owner's privacy zones are removed (PostGIS `ST_DWithin`), and accuracy/speed fields are dropped.
@@ -103,6 +108,58 @@ PUT rules:
 - A retry whose content equals the server copy answers 200 with the current version even when
   `baseVersion` is missing or stale (no needless conflict). A path id that differs from
   `activity.id` is 400 `VALIDATION_FAILED`; a malformed UUID is 404.
+
+## Social (Phase 6)
+
+```text
+UserSummary  = {id, username, displayName, hasPhoto}   (displayName "" and hasPhoto false when the profile is not visible to the caller)
+PublicUser   = {id, username, restricted, followStatus, followsYou,
+                displayName?, bio?, hasPhoto?, followerCount?, followingCount?}   (the optional fields only when restricted is false)
+FollowStatus = NONE | PENDING | ACCEPTED           (the caller's follow of that user; NONE for the caller themself)
+FeedItem     = {activity: ActivityDto, owner: UserSummary, hasTrack, kudosCount, commentCount, kudoed}
+Comment      = {id, activityId, author: UserSummary, text, createdAt, canDelete}
+Notification = {id, type, actor: UserSummary, activityId?, createdAt, read}
+               type: FOLLOW | FOLLOW_REQUEST | FOLLOW_ACCEPTED | KUDOS | COMMENT
+Page<T>      = {items: [T], nextCursor}            (nextCursor null on the last page; cursors are opaque)
+```
+
+`followsYou` is true when that user is a follower of the caller. `kudoed` is true when the caller
+gave kudos. `canDelete` is true for the comment's author and for the activity's owner.
+
+| Method | Path | Body | Result |
+|---|---|---|---|
+| GET | `/api/v1/users?query=&limit=` | — | `{items: [UserSummary]}`: username starting with or display name containing `query` (case-insensitive, 2–30 characters after trimming), username-prefix matches first, then by username; the caller is excluded; `limit` ≤ 50 (default 20) |
+| PUT | `/api/v1/users/{userId}/follow` | — | 200 `{status: FollowStatus}`: `ACCEPTED` for a `PUBLIC` profile, else `PENDING` (the owner decides); idempotent; 400 for oneself |
+| DELETE | `/api/v1/users/{userId}/follow` | — | 204: unfollow or withdraw a request; idempotent |
+| GET | `/api/v1/users/{userId}/followers?cursor=&limit=` | — | `Page<UserSummary>`, newest first; empty when the profile is not visible |
+| GET | `/api/v1/users/{userId}/following?cursor=&limit=` | — | `Page<UserSummary>`, newest first; empty when the profile is not visible |
+| GET | `/api/v1/me/follow-requests?cursor=&limit=` | — | `Page<UserSummary>`: pending requests to the caller, newest first |
+| POST | `/api/v1/me/follow-requests/{userId}/accept` | — | 204; 404 when there is no such request |
+| DELETE | `/api/v1/me/follow-requests/{userId}` | — | 204: decline; idempotent |
+| DELETE | `/api/v1/me/followers/{userId}` | — | 204: remove a follower; idempotent |
+| GET | `/api/v1/feed?cursor=&limit=` | — | `Page<FeedItem>`: the caller's own activities and those of users they follow that are visible to them, newest `startTime` first |
+| GET | `/api/v1/feed/{activityId}` | — | `FeedItem` of one visible activity (any owner); 404 otherwise |
+| PUT | `/api/v1/activities/{id}/kudos` | — | 204, idempotent; 400 on one's own activity |
+| DELETE | `/api/v1/activities/{id}/kudos` | — | 204, idempotent |
+| GET | `/api/v1/activities/{id}/kudos?cursor=&limit=` | — | `Page<UserSummary>`, newest first |
+| GET | `/api/v1/activities/{id}/comments?cursor=&limit=` | — | `Page<Comment>`, oldest first |
+| POST | `/api/v1/activities/{id}/comments` | `{text}` (1–1000 characters after trimming) | 201 `Comment` |
+| DELETE | `/api/v1/activities/{id}/comments/{commentId}` | — | 204 for its author or the activity owner; 404 otherwise |
+| GET | `/api/v1/notifications?cursor=&limit=` | — | `Page<Notification>`, newest first |
+| GET | `/api/v1/notifications/unread-count` | — | `{count}` |
+| POST | `/api/v1/notifications/read` | — | 204: marks all of the caller's notifications read |
+
+Social rules:
+- `limit` ≤ 50 (default 20) for feed and user lists, ≤ 100 (default 50) for comments and
+  notifications. Kudos and comments on deleted or invisible activities answer 404.
+- Setting `profileVisibility` to `PUBLIC` accepts every pending request to that user.
+- Notifications go to the affected user, never to the actor themself: FOLLOW (someone followed
+  your public profile), FOLLOW_REQUEST, FOLLOW_ACCEPTED (to the requester), KUDOS and COMMENT (to
+  the activity owner). Undoing the action (unfollow, withdrawn or declined request, kudos removed,
+  comment deleted) removes its notification, so toggling never piles them up.
+- Push delivery is not part of v1; clients poll `unread-count`.
+- Account deletion removes the user's follows, kudos, comments and notifications. The data export
+  adds `social.json`: `{following: [username], followers: [username], comments: [{activityId, text, createdAt}]}`.
 
 Limits not covered above: refresh tokens live 30 days from their last rotation; at most 10
 privacy zones (more → 400 `VALIDATION_FAILED`); `users/{id}/activities` takes `limit` ≤ 100

@@ -100,3 +100,60 @@ data class ApiError(
     val code: String? = null,
     val server: RemoteActivity? = null,
 )
+
+// Social (docs/API.md "Social (Phase 6)").
+
+/** The caller's follow of a user; NONE for the caller themself. */
+@Serializable enum class FollowStatus { NONE, PENDING, ACCEPTED }
+
+@Serializable enum class NotificationType { FOLLOW, FOLLOW_REQUEST, FOLLOW_ACCEPTED, KUDOS, COMMENT }
+
+/** [displayName] is "" and [hasPhoto] false when the profile is not visible to the caller. */
+@Serializable data class UserSummary(val id: String, val username: String, val displayName: String, val hasPhoto: Boolean)
+
+/** The optional fields are only sent when [restricted] is false. */
+@Serializable
+data class PublicUser(
+    val id: String,
+    val username: String,
+    val restricted: Boolean,
+    val followStatus: FollowStatus,
+    val followsYou: Boolean,
+    val displayName: String? = null,
+    val bio: String? = null,
+    val hasPhoto: Boolean? = null,
+    val followerCount: Int? = null,
+    val followingCount: Int? = null,
+)
+
+@Serializable
+data class FeedItem(
+    val activity: ActivityDto,
+    val owner: UserSummary,
+    val hasTrack: Boolean,
+    val kudosCount: Int,
+    val commentCount: Int,
+    val kudoed: Boolean,
+)
+
+@Serializable
+data class CommentDto(val id: String, val activityId: String, val author: UserSummary, val text: String, val createdAt: Long, val canDelete: Boolean)
+
+@Serializable
+data class NotificationDto(
+    val id: String,
+    val type: NotificationType,
+    val actor: UserSummary,
+    val activityId: String? = null,
+    val createdAt: Long,
+    val read: Boolean,
+)
+
+/** [nextCursor] is null on the last page; user search answers one page without it. */
+@Serializable data class Page<T>(val items: List<T>, val nextCursor: String? = null)
+
+@Serializable data class FollowResult(val status: FollowStatus)
+
+@Serializable data class UnreadCount(val count: Int)
+
+@Serializable data class NewComment(val text: String)

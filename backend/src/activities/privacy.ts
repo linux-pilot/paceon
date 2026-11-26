@@ -6,15 +6,40 @@ interface Owner {
   profileVisibility: Visibility;
 }
 
-/** FOLLOWERS behaves like PRIVATE until follows exist (Phase 6). */
-export function profileVisibleTo(owner: Owner, viewerId: string): boolean {
-  return owner.id === viewerId || owner.profileVisibility === Visibility.PUBLIC;
+/** `isFollower`: the viewer's follow of the owner is accepted. */
+export function profileVisibleTo(owner: Owner, viewerId: string, isFollower: boolean): boolean {
+  if (owner.id === viewerId) return true;
+  return owner.profileVisibility === Visibility.PUBLIC || (owner.profileVisibility === Visibility.FOLLOWERS && isFollower);
 }
 
-export function activityVisibleTo(activity: { userId: string; deleted: boolean; visibility: Visibility | null }, owner: Owner, viewerId: string): boolean {
+export function activityVisibleTo(
+  activity: { userId: string; deleted: boolean; visibility: Visibility | null },
+  owner: Owner,
+  viewerId: string,
+  isFollower: boolean,
+): boolean {
   if (activity.deleted) return false;
-  return activity.userId === viewerId || (profileVisibleTo(owner, viewerId) && activity.visibility === Visibility.PUBLIC);
+  if (activity.userId === viewerId) return true;
+  if (!profileVisibleTo(owner, viewerId, isFollower)) return false;
+  return activity.visibility === Visibility.PUBLIC || (activity.visibility === Visibility.FOLLOWERS && isFollower);
 }
+
+export async function isFollower(db: { query(sql: string, params: unknown[]): Promise<unknown[]> }, followerId: string, followeeId: string): Promise<boolean> {
+  const rows = await db.query(`SELECT 1 FROM follows WHERE follower_id = $1 AND followee_id = $2 AND status = 'ACCEPTED'`, [followerId, followeeId]);
+  return rows.length > 0;
+}
+
+// SQL twins of the rules above for list queries. `viewer` is a placeholder such as `$1`.
+const followsSql = (viewer: string, ownerId: string) =>
+  `EXISTS (SELECT 1 FROM follows vf WHERE vf.follower_id = ${viewer} AND vf.followee_id = ${ownerId} AND vf.status = 'ACCEPTED')`;
+
+/** `profileVisibleTo` for the users row `u`. */
+export const profileVisibleSql = (u: string, viewer: string) =>
+  `(${u}.id = ${viewer} OR ${u}.profile_visibility = 'PUBLIC' OR (${u}.profile_visibility = 'FOLLOWERS' AND ${followsSql(viewer, `${u}.id`)}))`;
+
+/** `activityVisibleTo` for the activities row `a` joined with its owner `u`. */
+export const activityVisibleSql = (a: string, u: string, viewer: string) =>
+  `(NOT ${a}.deleted AND (${a}.user_id = ${viewer} OR (${profileVisibleSql(u, viewer)} AND (${a}.visibility = 'PUBLIC' OR (${a}.visibility = 'FOLLOWERS' AND ${followsSql(viewer, `${a}.user_id`)})))))`;
 
 export interface PointRow {
   time: string;

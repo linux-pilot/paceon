@@ -43,16 +43,17 @@ Native Android, Kotlin, Jetpack Compose + Material 3, MVVM, Hilt for dependency 
 | `core:model` | Pure-Kotlin domain types; per-activity-type metric table |
 | `core:common` | Pure-Kotlin statistics engine (distance, moving time, max speed, elevation, best efforts), formatting, GPX/TCX/FIT readers and writers |
 | `core:database` | Room database, entities, DAOs; schemas exported to `core/database/schemas/` |
-| `core:data` | `ActivityRepository` (local source of truth, GPX/TCX/FIT import keeping the original file, export, planned workouts); `SettingsRepository` (DataStore) |
+| `core:data` | `ActivityRepository` (local source of truth, GPX/TCX/FIT import keeping the original file, export, planned workouts); `SettingsRepository` (DataStore); `AccountRepository`, sync, `SocialRepository` (online-only follows, feed, kudos, comments, notifications) |
 | `core:location` | `LocationSource` (platform `LocationManager`), `Recorder` state machine, `RecordingService` (location foreground service) |
 | `core:maps` | `RouteMap`: MapLibre map with route segments and position |
 | `core:network` | Paceon server API (Retrofit, kotlinx.serialization), Keystore-encrypted token store, token refresh |
 | `feature:activities` | Activity list, details with route map, manual create/edit (incl. gym sets), import/export UI, training calendar and planned workouts |
 | `feature:auth` | Sign in (server address), registration, password reset |
-| `feature:analytics` | Home dashboard (week/month/year/all-time totals, averages) and Analytics (trends per type, personal records) |
+| `feature:analytics` | Home ("Overview" dashboard with week/month/year/all-time totals and averages; "Feed" tab and top-bar actions supplied by the app) and Analytics (trends per type, personal records) |
 | `feature:profile` | Own profile and photo, privacy settings and zones, sync status, data export, sign out, account deletion |
 | `feature:recording` | Record screen: permissions, GPS status, live stats and map, pause/resume/finish |
 | `feature:settings` | Account entry, map style URL, GPS interval |
+| `feature:social` | Feed, activity details with kudos and comments, user profiles with follow requests, followers/following lists, people search, follow requests, notifications |
 | `backend/` | Optional self-hostable server: NestJS, PostgreSQL + PostGIS, Docker Compose ([backend/README.md](backend/README.md), API in [docs/API.md](docs/API.md)) |
 | `build-logic` | Gradle convention plugins shared by all modules |
 

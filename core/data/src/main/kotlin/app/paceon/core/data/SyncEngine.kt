@@ -200,4 +200,4 @@ private fun ActivityDto.toEntity(version: Long, createdAt: Long, originalFile: S
 
 private fun TrackPointEntity.toDto() = TrackPointDto(time, lat, lon, alt, hAccuracy, vAccuracy, speed, segment)
 
-private fun TrackPointDto.toModel() = TrackPoint(time, lat, lon, alt, hAccuracy, vAccuracy, speed, segment)
+internal fun TrackPointDto.toModel() = TrackPoint(time, lat, lon, alt, hAccuracy, vAccuracy, speed, segment)

@@ -1,7 +1,8 @@
 # Paceon backend
 
 Optional, self-hostable server for Paceon: accounts, profiles, activity synchronization between a
-user's installations and server-side privacy enforcement. The Android app works fully without it.
+user's installations, server-side privacy enforcement and the social layer (follows, feed, kudos,
+comments, notifications). The Android app works fully without it.
 
 NestJS 12 (TypeScript, ESM), TypeORM with migrations, PostgreSQL 16 + PostGIS 3. The API contract
 is [`docs/API.md`](../docs/API.md); the generated OpenAPI document is served at `/api/docs`
@@ -133,4 +134,10 @@ registered in `src/app.module.ts`. `synchronize` is never used.
 - **Privacy**: visibility is decided on the server only. For non-owners, tracks are filtered in SQL
   (`ST_DWithin` on `geography` points against the first/last point and the privacy zones) and
   accuracy/speed are never selected.
+- **Social**: the visibility rules exist twice, as TypeScript (`profileVisibleTo`/`activityVisibleTo`,
+  single objects) and as SQL fragments (`profileVisibleSql`/`activityVisibleSql`) applied inside every
+  feed, profile-list, follower-list and search query, so lists never filter after fetching; only
+  accepted follows count. Social lists page by `(created_at, id)` with microsecond cursors. Kudos and
+  comment writes lock the activity row `FOR SHARE` so tombstoning (which deletes them) cannot race them.
+  Display names are only searched where the caller may see them.
 - **Account deletion** deletes the user row; every table references it with `ON DELETE CASCADE`.

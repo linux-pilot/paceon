@@ -13,6 +13,10 @@ import { config } from './config.js';
 import { entities } from './entities.js';
 import { MailService } from './mail.service.js';
 import { Init1764000000000 } from './migrations/1764000000000-init.js';
+import { Social1765000000000 } from './migrations/1765000000000-social.js';
+import { FeedService } from './social/feed.service.js';
+import { FeedController, SocialController } from './social/social.controller.js';
+import { SocialService } from './social/social.service.js';
 
 @Module({
   imports: [
@@ -21,7 +25,7 @@ import { Init1764000000000 } from './migrations/1764000000000-init.js';
         type: 'postgres',
         url: config().databaseUrl,
         entities,
-        migrations: [Init1764000000000],
+        migrations: [Init1764000000000, Social1765000000000],
         migrationsRun: true,
         synchronize: false,
       }),
@@ -31,7 +35,7 @@ import { Init1764000000000 } from './migrations/1764000000000-init.js';
     }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 10 }]),
   ],
-  controllers: [AuthController, MeController, UsersController, ActivitiesController],
-  providers: [AuthService, AccountService, ActivitiesService, MailService, AuthGuard],
+  controllers: [AuthController, MeController, UsersController, ActivitiesController, SocialController, FeedController],
+  providers: [AuthService, AccountService, ActivitiesService, SocialService, FeedService, MailService, AuthGuard],
 })
 export class AppModule {}

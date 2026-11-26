@@ -10,13 +10,25 @@ import kotlinx.serialization.Serializable
 
 @Serializable internal data object PrivacyRoute
 
-/** [onSignedOut] runs when the session ends (sign out, account deletion, revoked by the server); it should leave these screens. */
-fun NavGraphBuilder.profileScreens(navController: NavController, onSignedOut: () -> Unit) {
+/**
+ * [onSignedOut] runs when the session ends (sign out, account deletion, revoked by the server); it should leave these screens.
+ * [onOpenFollowers], [onOpenFollowing] (with the own user id) and [onOpenFollowRequests] open the social screens.
+ */
+fun NavGraphBuilder.profileScreens(
+    navController: NavController,
+    onSignedOut: () -> Unit,
+    onOpenFollowers: (userId: String) -> Unit,
+    onOpenFollowing: (userId: String) -> Unit,
+    onOpenFollowRequests: () -> Unit,
+) {
     composable<ProfileRoute> {
         ProfileScreen(
             onBack = { navController.popBackStack() },
             onPrivacy = { navController.navigate(PrivacyRoute) },
             onSignedOut = onSignedOut,
+            onOpenFollowers = onOpenFollowers,
+            onOpenFollowing = onOpenFollowing,
+            onOpenFollowRequests = onOpenFollowRequests,
         )
     }
     composable<PrivacyRoute> { PrivacyScreen(onBack = { navController.popBackStack() }) }

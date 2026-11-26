@@ -36,6 +36,15 @@ import app.paceon.feature.recording.RecordRoute
 import app.paceon.feature.recording.recordScreen
 import app.paceon.feature.settings.SettingsRoute
 import app.paceon.feature.settings.settingsScreen
+import app.paceon.feature.social.FeedTab
+import app.paceon.feature.social.FollowRequestsRoute
+import app.paceon.feature.social.NotificationsRoute
+import app.paceon.feature.social.RemoteActivityRoute
+import app.paceon.feature.social.SearchRoute
+import app.paceon.feature.social.SocialHomeActions
+import app.paceon.feature.social.UserListRoute
+import app.paceon.feature.social.UserProfileRoute
+import app.paceon.feature.social.socialScreens
 import kotlinx.serialization.Serializable
 
 /** Settings plus the account screens pushed from it, so the Settings tab stays selected on them. */
@@ -92,17 +101,38 @@ fun PaceonApp() {
             startDestination = HomeRoute,
             modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
         ) {
-            homeScreen()
+            homeScreen(
+                actions = {
+                    SocialHomeActions(
+                        onSearch = { navController.navigate(SearchRoute) },
+                        onNotifications = { navController.navigate(NotificationsRoute) },
+                    )
+                },
+                feed = {
+                    FeedTab(
+                        onOpenActivity = { navController.navigate(RemoteActivityRoute(it)) },
+                        onOpenUser = { navController.navigate(UserProfileRoute(it)) },
+                        onSignIn = { navController.navigate(AuthGraph) },
+                    )
+                },
+            )
             recordScreen(onFinished = openActivity)
             activitiesGraph(navController)
             analyticsScreen(onOpenActivity = openActivity)
+            socialScreens(navController)
             navigation<SettingsGraph>(startDestination = SettingsRoute) {
                 settingsScreen(
                     onSignIn = { navController.navigate(AuthGraph) },
                     onOpenProfile = { navController.navigate(ProfileRoute) },
                 )
                 authGraph(navController, onSignedIn = { navController.popBackStack<AuthGraph>(inclusive = true) })
-                profileScreens(navController, onSignedOut = { navController.popBackStack<SettingsRoute>(inclusive = false) })
+                profileScreens(
+                    navController,
+                    onSignedOut = { navController.popBackStack<SettingsRoute>(inclusive = false) },
+                    onOpenFollowers = { navController.navigate(UserListRoute(it, following = false)) },
+                    onOpenFollowing = { navController.navigate(UserListRoute(it, following = true)) },
+                    onOpenFollowRequests = { navController.navigate(FollowRequestsRoute) },
+                )
             }
         }
     }

@@ -5,6 +5,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (Phase 6 — social)
+- Backend: follows with requests for non-public profiles (accept, decline, remove follower;
+  switching to PUBLIC accepts pending requests), user search, activity feed with keyset pagination,
+  kudos, comments, in-app notifications (unread count, read all; undoing an action removes its
+  notification). Followers-only activities and profiles now open to accepted followers, enforced in
+  SQL for every list. `GET /users/{id}` returns follow status and counts; `GET /users/{id}/activities`
+  returns feed items. Data export adds `social.json`; account deletion and activity tombstones remove
+  follows, kudos, comments and notifications. New migration `Social1765000000000`.
+- Android: Home has "Overview | Feed" tabs; the feed (pull to refresh, endless scrolling) shows
+  activity cards with kudos and comment counts. New `feature:social` module: activity details as the
+  server shows them (filtered route map, kudos, comments with delete), user profiles with
+  follow / requested / following states, follower and following lists (remove a follower), people
+  search, follow requests (accept, decline) and notifications. Home's top bar gets search and a
+  notifications badge (unread count polled every 60 s while Home is visible). The own profile shows
+  follower counts and opens follow requests. Social data is online only; `SocialRepository` in
+  `core:data` caches profile photos in memory per account.
+
 ### Added (Phase 5 — backend + accounts)
 - `backend/`: optional self-hostable server (NestJS, TypeORM, PostgreSQL + PostGIS, Docker
   Compose for amd64 and arm64): registration with email verification, login with rotating refresh

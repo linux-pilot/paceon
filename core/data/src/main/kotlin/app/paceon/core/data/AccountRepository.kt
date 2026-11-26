@@ -68,6 +68,9 @@ enum class AccountError {
     INVALID_URL, INSECURE_URL, NETWORK, INVALID_CREDENTIALS, EMAIL_NOT_VERIFIED, EMAIL_TAKEN, USERNAME_TAKEN,
     SESSION_EXPIRED, RATE_LIMITED, VALIDATION, INVALID_IMAGE, SERVER,
 
+    /** Missing, or not visible to the caller (the server answers both alike). */
+    NOT_FOUND,
+
     /** The server is on the local network and the user refused Android 17's local network permission. */
     LOCAL_NETWORK_DENIED,
 }
@@ -109,11 +112,11 @@ class AccountRepository @Inject constructor(
         return withContext(Dispatchers.IO) { isLocalNetworkHost(host) }
     }
 
-    suspend fun register(email: String, username: String, password: String) = call {
+    suspend fun register(email: String, username: String, password: String) = serverCall {
         api.register(RegisterRequest(email.trim(), username.trim(), password))
     }
 
-    suspend fun login(email: String, password: String) = call {
+    suspend fun login(email: String, password: String) = serverCall {
         val pair = api.login(LoginRequest(email.trim(), password))
         tokenStore.saveTokens(pair)
         val me = try {
@@ -128,9 +131,9 @@ class AccountRepository @Inject constructor(
         syncManager.requestSync()
     }
 
-    suspend fun resendVerification(email: String) = call { api.resendVerification(EmailRequest(email.trim())) }
+    suspend fun resendVerification(email: String) = serverCall { api.resendVerification(EmailRequest(email.trim())) }
 
-    suspend fun requestPasswordReset(email: String) = call { api.requestPasswordReset(EmailRequest(email.trim())) }
+    suspend fun requestPasswordReset(email: String) = serverCall { api.requestPasswordReset(EmailRequest(email.trim())) }
 
     /** Signs out even offline; the server session is revoked when reachable. Survives leaving the screen. */
     suspend fun logout() = withContext(NonCancellable) {
@@ -146,9 +149,9 @@ class AccountRepository @Inject constructor(
         signOutLocally()
     }
 
-    suspend fun me(): MeDto = call { api.me().also { remember(it) } }
+    suspend fun me(): MeDto = serverCall { api.me().also { remember(it) } }
 
-    suspend fun updateMe(request: UpdateMeRequest): MeDto = call { api.updateMe(request).also { remember(it) } }
+    suspend fun updateMe(request: UpdateMeRequest): MeDto = serverCall { api.updateMe(request).also { remember(it) } }
 
     /** Downscaled to at most [MAX_PHOTO_PX] px and re-encoded as JPEG (drops EXIF metadata such as location). */
     suspend fun uploadPhoto(uri: Uri) {
@@ -159,38 +162,32 @@ class AccountRepository @Inject constructor(
                 throw AccountException(AccountError.INVALID_IMAGE, cause = e)
             }
         }
-        call { api.uploadPhoto(jpeg.toRequestBody("image/jpeg".toMediaType())) }
+        serverCall { api.uploadPhoto(jpeg.toRequestBody("image/jpeg".toMediaType())) }
     }
 
-    suspend fun deletePhoto() = call { api.deletePhoto() }
+    suspend fun deletePhoto() = serverCall { api.deletePhoto() }
 
     /** The signed-in user's photo, or null when there is none. */
     suspend fun photo(): ByteArray? {
         val userId = session.value?.userId ?: return null
-        return call {
-            try {
-                api.photo(userId).use { withContext(Dispatchers.IO) { it.bytes() } }
-            } catch (e: HttpException) {
-                if (e.code() == 404) null else throw e
-            }
-        }
+        return serverCall { photoOrNull(api, userId) }
     }
 
-    suspend fun privacyZones(): List<PrivacyZoneDto> = call { api.privacyZones() }
+    suspend fun privacyZones(): List<PrivacyZoneDto> = serverCall { api.privacyZones() }
 
     suspend fun addPrivacyZone(lat: Double, lon: Double, radiusM: Int): PrivacyZoneDto =
-        call { api.addPrivacyZone(NewPrivacyZone(lat, lon, radiusM)) }
+        serverCall { api.addPrivacyZone(NewPrivacyZone(lat, lon, radiusM)) }
 
-    suspend fun deletePrivacyZone(id: String) = call { api.deletePrivacyZone(id) }
+    suspend fun deletePrivacyZone(id: String) = serverCall { api.deletePrivacyZone(id) }
 
     /** Deletes the account and its server data; local activities stay on this device. */
     suspend fun deleteAccount(password: String) {
-        call { api.deleteAccount(PasswordRequest(password)) }
+        serverCall { api.deleteAccount(PasswordRequest(password)) }
         signOutLocally()
     }
 
     /** Streams the server's zip export into [uri] (a SAF document). */
-    suspend fun export(uri: Uri) = call {
+    suspend fun export(uri: Uri) = serverCall {
         api.export().use { body ->
             withContext(Dispatchers.IO) {
                 val out = context.contentResolver.openOutputStream(uri) ?: throw IOException("Cannot open $uri")
@@ -208,36 +205,6 @@ class AccountRepository @Inject constructor(
         tokenStore.clear()
         settings.setDefaultActivityVisibility(Visibility.PRIVATE)
         syncManager.onLoggedOut()
-    }
-
-    private suspend fun <T> call(block: suspend () -> T): T = try {
-        block()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: AccountException) {
-        throw e
-    } catch (e: HttpException) {
-        val body = e.apiError()
-        val error = when (body?.code) {
-            ApiErrorCode.INVALID_CREDENTIALS -> AccountError.INVALID_CREDENTIALS
-            ApiErrorCode.EMAIL_NOT_VERIFIED -> AccountError.EMAIL_NOT_VERIFIED
-            ApiErrorCode.EMAIL_TAKEN -> AccountError.EMAIL_TAKEN
-            ApiErrorCode.USERNAME_TAKEN -> AccountError.USERNAME_TAKEN
-            ApiErrorCode.INVALID_TOKEN -> AccountError.SESSION_EXPIRED
-            ApiErrorCode.VALIDATION_FAILED -> AccountError.VALIDATION
-            else -> when (e.code()) {
-                400 -> AccountError.VALIDATION
-                401 -> AccountError.SESSION_EXPIRED
-                429 -> AccountError.RATE_LIMITED
-                else -> AccountError.SERVER
-            }
-        }
-        throw AccountException(error, body?.message, e)
-    } catch (e: SerializationException) {
-        throw AccountException(AccountError.SERVER, e.message, e) // not a Paceon server, or an incompatible version
-    } catch (e: IOException) {
-        Log.w(TAG, "Server request failed", e) // the UI only says "cannot reach"; the cause matters to self-hosters
-        throw AccountException(AccountError.NETWORK, e.message, e)
     }
 
     private fun downscaledJpeg(uri: Uri): ByteArray {
@@ -263,4 +230,43 @@ class AccountRepository @Inject constructor(
     }
 
     private fun openImage(uri: Uri) = context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open $uri")
+}
+
+/** A user's photo bytes, or null when there is none or it is not visible. */
+internal suspend fun photoOrNull(api: PaceonApi, userId: String): ByteArray? = try {
+    api.photo(userId).use { withContext(Dispatchers.IO) { it.bytes() } }
+} catch (e: HttpException) {
+    if (e.code() == 404) null else throw e
+}
+
+/** Runs a server request, turning every failure into an [AccountException]. */
+internal suspend fun <T> serverCall(block: suspend () -> T): T = try {
+    block()
+} catch (e: CancellationException) {
+    throw e
+} catch (e: AccountException) {
+    throw e
+} catch (e: HttpException) {
+    val body = e.apiError()
+    val error = when (body?.code) {
+        ApiErrorCode.INVALID_CREDENTIALS -> AccountError.INVALID_CREDENTIALS
+        ApiErrorCode.EMAIL_NOT_VERIFIED -> AccountError.EMAIL_NOT_VERIFIED
+        ApiErrorCode.EMAIL_TAKEN -> AccountError.EMAIL_TAKEN
+        ApiErrorCode.USERNAME_TAKEN -> AccountError.USERNAME_TAKEN
+        ApiErrorCode.INVALID_TOKEN -> AccountError.SESSION_EXPIRED
+        ApiErrorCode.VALIDATION_FAILED -> AccountError.VALIDATION
+        else -> when (e.code()) {
+            400 -> AccountError.VALIDATION
+            401 -> AccountError.SESSION_EXPIRED
+            404 -> AccountError.NOT_FOUND
+            429 -> AccountError.RATE_LIMITED
+            else -> AccountError.SERVER
+        }
+    }
+    throw AccountException(error, body?.message, e)
+} catch (e: SerializationException) {
+    throw AccountException(AccountError.SERVER, e.message, e) // not a Paceon server, or an incompatible version
+} catch (e: IOException) {
+    Log.w(TAG, "Server request failed", e) // the UI only says "cannot reach"; the cause matters to self-hosters
+    throw AccountException(AccountError.NETWORK, e.message, e)
 }

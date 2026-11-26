@@ -1,0 +1,99 @@
+<resources>
+    <string name="navigate_back">Back</string>
+    <string name="retry">Retry</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+    <string name="show_more">Show more</string>
+    <string name="sign_in">Sign in</string>
+    <string name="at_username">\@%1$s</string>
+
+    <string name="feed_signed_out_title">Your feed</string>
+    <string name="feed_signed_out_message">Sign in to your Paceon server to see activities of the people you follow, give kudos and comment.</string>
+    <string name="feed_empty_title">Nothing here yet</string>
+    <string name="feed_empty_message">Your synced activities and those of the people you follow appear here. Use search to find people.</string>
+
+    <string name="stat_distance">Distance</string>
+    <string name="stat_moving_time">Moving time</string>
+    <string name="stat_elapsed_time">Elapsed time</string>
+    <string name="stat_avg_pace">Avg pace</string>
+    <string name="stat_avg_speed">Avg speed</string>
+    <string name="stat_max_speed">Max speed</string>
+    <string name="stat_elev_gain">Elevation gain</string>
+    <string name="stat_elev_loss">Elevation loss</string>
+    <string name="gym_sets">Sets</string>
+    <string name="gym_set">%1$s: %2$d reps</string>
+    <string name="gym_set_weighted">%1$s: %2$d × %3$s kg</string>
+
+    <string name="kudos_give">Give kudos</string>
+    <string name="kudos_remove">Take back kudos</string>
+    <plurals name="kudos_count">
+        <item quantity="one">%d kudos</item>
+        <item quantity="other">%d kudos</item>
+    </plurals>
+    <plurals name="comment_count">
+        <item quantity="one">%d comment</item>
+        <item quantity="other">%d comments</item>
+    </plurals>
+    <string name="comments_title">Comments</string>
+    <string name="comments_empty_title">No comments yet</string>
+    <string name="comments_empty_message">Start the conversation.</string>
+    <string name="comment_hint">Add a comment</string>
+    <string name="comment_send">Send comment</string>
+    <string name="comment_delete">Delete comment</string>
+    <string name="comment_delete_title">Delete this comment?</string>
+
+    <string name="follow">Follow</string>
+    <string name="follow_requested">Requested</string>
+    <string name="following">Following</string>
+    <string name="unfollow">Unfollow</string>
+    <string name="unfollow_title">Unfollow?</string>
+    <string name="follows_you">Follows you</string>
+    <plurals name="follower_count">
+        <item quantity="one">%d follower</item>
+        <item quantity="other">%d followers</item>
+    </plurals>
+    <string name="following_count">%d following</string>
+    <string name="profile_restricted">This profile is private. Follow to ask for access to their activities.</string>
+    <string name="profile_restricted_pending">Your follow request is waiting for an answer.</string>
+    <string name="profile_activities_empty_title">No activities</string>
+    <string name="profile_activities_empty_message">Activities shared with you appear here.</string>
+
+    <string name="followers_title">Followers</string>
+    <string name="following_title">Following</string>
+    <string name="followers_empty_title">No followers yet</string>
+    <string name="following_empty_title">Not following anyone yet</string>
+    <string name="users_empty_message">People appear here once follows are accepted.</string>
+    <string name="remove_follower">Remove</string>
+    <string name="remove_follower_title">Remove %1$s?</string>
+    <string name="remove_follower_message">They stop seeing your followers-only activities. They are not notified.</string>
+    <string name="follow_requests_title">Follow requests</string>
+    <string name="follow_requests_empty_title">No requests</string>
+    <string name="follow_requests_empty_message">When someone asks to follow your profile, you decide here.</string>
+    <string name="accept">Accept</string>
+    <string name="decline">Decline</string>
+
+    <string name="search_title">Search people</string>
+    <string name="search_hint">Username or name</string>
+    <string name="search_empty_title">No one found</string>
+    <string name="search_empty_message">Try another username or name.</string>
+
+    <string name="notifications_title">Notifications</string>
+    <plurals name="notifications_unread">
+        <item quantity="one">Notifications, %d unread</item>
+        <item quantity="other">Notifications, %d unread</item>
+    </plurals>
+    <string name="notifications_empty_title">No notifications</string>
+    <string name="notifications_empty_message">Follows, kudos and comments appear here.</string>
+    <string name="notification_new">New · %1$s</string>
+    <string name="notification_follow">%1$s started following you</string>
+    <string name="notification_follow_request">%1$s asked to follow you</string>
+    <string name="notification_follow_accepted">%1$s accepted your follow request</string>
+    <string name="notification_kudos">%1$s gave kudos to your activity</string>
+    <string name="notification_comment">%1$s commented on your activity</string>
+
+    <string name="error_network">Cannot reach the server. Check your connection.</string>
+    <string name="error_not_found">This is not available. It may have been deleted or is not shared with you.</string>
+    <string name="error_session_expired">Your session ended. Sign in again.</string>
+    <string name="error_rate_limited">Too many attempts. Wait a minute and try again.</string>
+    <string name="error_server">The server could not handle the request</string>
+</resources>

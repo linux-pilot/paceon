@@ -10,6 +10,7 @@ import {
   ParseUUIDPipe,
   UnauthorizedException,
 } from '@nestjs/common';
+import { isUUID } from 'class-validator';
 import { JwtService } from '@nestjs/jwt';
 import { DataSource } from 'typeorm';
 
@@ -48,6 +49,41 @@ export function parseLimit(raw: string | undefined, fallback: number, max: numbe
   const n = Number(raw);
   if (!Number.isInteger(n) || n < 1 || n > max) throw apiError(400, 'VALIDATION_FAILED', `limit must be an integer between 1 and ${max}`);
   return n;
+}
+
+/** Opaque cursor of lists ordered by (`n`, `id`), e.g. start time or epoch ms of creation. */
+export const encodeCursor = (n: number, id: string) => Buffer.from(JSON.stringify([n, id])).toString('base64url');
+
+export function decodeCursor(cursor: string): [number, string] {
+  try {
+    const [n, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString()) as unknown[];
+    if (Number.isSafeInteger(n) && typeof id === 'string' && isUUID(id)) return [n as number, id];
+  } catch {
+    // fall through
+  }
+  throw apiError(400, 'VALIDATION_FAILED', 'Invalid cursor');
+}
+
+/** The cursor after a page queried with `limit + 1` rows; null on the last page. */
+export function nextCursor<R>(rows: R[], limit: number, key: (row: R) => [number, string]): string | null {
+  return rows.length > limit ? encodeCursor(...key(rows[limit - 1])) : null;
+}
+
+/** Exact epoch microseconds of a timestamptz column, for cursors (ms would tie requests within one millisecond). */
+export const epochUsSql = (column: string) => `(extract(epoch FROM ${column}) * 1000000)::bigint`;
+
+/** Epoch ms of an `epochUsSql` value as pg returns it (int8 as string). */
+export const usToMs = (us: string) => Math.floor(Number(us) / 1000);
+
+/**
+ * `AND (column, id) <op> cursor` for a keyset page, appending its two parameters; '' without a cursor.
+ * `column` is a bigint, or with `time` a timestamptz whose cursor value came from `epochUsSql`.
+ */
+export function keysetSql(cursor: string | undefined, params: unknown[], column: string, id: string, op: '<' | '>', time = true): string {
+  if (!cursor) return '';
+  params.push(...decodeCursor(cursor));
+  const value = time ? `timestamptz 'epoch' + $${params.length - 1}::bigint * interval '1 microsecond'` : `$${params.length - 1}::bigint`;
+  return `AND (${column}, ${id}) ${op} (${value}, $${params.length}::uuid)`;
 }
 
 /** The user id of a valid `Bearer` access token, else null. Shared by `AuthGuard` and the upload body parser. */

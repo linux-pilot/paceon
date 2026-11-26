@@ -12,6 +12,15 @@
     <string name="username_rule">3–30 characters: lowercase letters, digits and _</string>
     <string name="display_name">Display name</string>
     <string name="bio">Bio</string>
+    <string name="social_section">Social</string>
+    <string name="followers">Followers</string>
+    <string name="following">Following</string>
+    <plurals name="follower_count">
+        <item quantity="one">%d follower</item>
+        <item quantity="other">%d followers</item>
+    </plurals>
+    <string name="following_count">%d following</string>
+    <string name="follow_requests">Follow requests</string>
     <string name="profile_saved">Profile saved</string>
     <string name="privacy_section">Privacy</string>
     <string name="privacy_summary">Who sees your profile and activities, and which parts of your routes stay hidden.</string>

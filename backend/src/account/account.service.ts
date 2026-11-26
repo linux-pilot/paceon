@@ -5,11 +5,12 @@ import { once } from 'node:events';
 import type { Writable } from 'node:stream';
 import { DataSource } from 'typeorm';
 import { ActivitiesService } from '../activities/activities.service.js';
-import { profileVisibleTo } from '../activities/privacy.js';
+import { isFollower, profileVisibleTo } from '../activities/privacy.js';
 import { toGpx } from '../activities/track.js';
 import { apiError, isUniqueViolation, notFound } from '../common.js';
-import { MeDto, NewPrivacyZone, PrivacyZoneDto, PublicUserDto, UpdateMeRequest } from '../dto.js';
-import { PrivacyZone, User } from '../entities.js';
+import { MeDto, NewPrivacyZone, PrivacyZoneDto, UpdateMeRequest } from '../dto.js';
+import { PrivacyZone, User, Visibility } from '../entities.js';
+import { acceptRequests, SocialService } from '../social/social.service.js';
 
 const MAX_ZONES = 10;
 const JPEG_MAGIC = Buffer.from([0xff, 0xd8, 0xff]);
@@ -19,6 +20,7 @@ export class AccountService {
   constructor(
     private readonly ds: DataSource,
     private readonly activities: ActivitiesService,
+    private readonly social: SocialService,
   ) {}
 
   private get users() {
@@ -33,12 +35,15 @@ export class AccountService {
     return toMe(await this.users.findOneByOrFail({ id: userId }));
   }
 
-  /** Only non-null fields change. */
+  /** Only non-null fields change; becoming PUBLIC accepts every pending follow request. */
   async update(userId: string, patch: UpdateMeRequest): Promise<MeDto> {
     const changes = Object.fromEntries(Object.entries(patch).filter(([, value]) => value != null));
     if (Object.keys(changes).length) {
       try {
-        await this.users.update(userId, changes);
+        await this.ds.transaction(async (m) => {
+          await m.update(User, userId, changes);
+          if (changes.profileVisibility === Visibility.PUBLIC) await acceptRequests(m, userId);
+        });
       } catch (e) {
         if (isUniqueViolation(e, 'users_username_key')) throw apiError(409, 'USERNAME_TAKEN', 'Username already taken');
         throw e;
@@ -60,15 +65,8 @@ export class AccountService {
 
   async photo(viewerId: string, userId: string): Promise<Buffer> {
     const user = await this.users.findOne({ where: { id: userId }, select: { id: true, profileVisibility: true, photo: true } });
-    if (!user?.photo || !profileVisibleTo(user, viewerId)) throw notFound();
+    if (!user?.photo || !profileVisibleTo(user, viewerId, await isFollower(this.ds, viewerId, userId))) throw notFound();
     return user.photo;
-  }
-
-  async publicUser(viewerId: string, userId: string): Promise<PublicUserDto> {
-    const user = await this.users.findOneBy({ id: userId });
-    if (!user) throw notFound();
-    if (!profileVisibleTo(user, viewerId)) return { id: user.id, username: user.username, restricted: true };
-    return { id: user.id, username: user.username, displayName: user.displayName, bio: user.bio, hasPhoto: user.hasPhoto, restricted: false };
   }
 
   /** Removes the user row; every table references it with ON DELETE CASCADE. */
@@ -105,6 +103,7 @@ export class AccountService {
     await add(JSON.stringify({ ...(await this.me(userId)), privacyZones: await this.listZones(userId) }, null, 2), 'account.json');
     const activities = await this.activities.allOf(userId);
     await add(JSON.stringify(activities.map((a) => a.activity), null, 2), 'activities.json');
+    await add(JSON.stringify(await this.social.exportData(userId), null, 2), 'social.json');
     for (const a of activities) {
       if (a.hasTrack) await add(toGpx(a.activity!, await this.activities.rawTrack(a.id)), `gpx/${a.id}.gpx`);
     }

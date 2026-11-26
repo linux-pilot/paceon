@@ -1,10 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { isUUID } from 'class-validator';
 import { DataSource, EntityManager, In } from 'typeorm';
 import { apiError, notFound } from '../common.js';
-import { ActivityDto, ActivityPage, ChangesPage, PutActivityRequest, RemoteActivity, SyncResult, TrackPointDto } from '../dto.js';
+import { ActivityDto, ChangesPage, PutActivityRequest, RemoteActivity, SyncResult, TrackPointDto } from '../dto.js';
 import { Activity, GymSet, User } from '../entities.js';
-import { activityVisibleTo, FILTERED_TRACK_SQL, PointRow, profileVisibleTo, RAW_TRACK_SQL, toPoint } from './privacy.js';
+import { activityVisibleTo, FILTERED_TRACK_SQL, isFollower, PointRow, RAW_TRACK_SQL, toPoint } from './privacy.js';
 import { checkTrack } from './track.js';
 
 const POINT_CHUNK = 10_000;
@@ -49,7 +48,7 @@ export class ActivitiesService {
     });
   }
 
-  /** Keeps a tombstone so other installations learn about the deletion. */
+  /** Keeps a tombstone so other installations learn about the deletion; its kudos, comments and notifications go. */
   async delete(userId: string, id: string): Promise<void> {
     await this.ds.transaction(async (m) => {
       await lockUser(m, userId);
@@ -60,6 +59,10 @@ export class ActivitiesService {
       await m.query('DELETE FROM track_points WHERE activity_id = $1', [id]);
       const cleared = Object.fromEntries(Object.keys(columns({} as ActivityDto)).map((k) => [k, null]));
       await m.update(Activity, id, { ...cleared, deleted: true, hasTrack: false, version: existing.version + 1, changeSeq: NEXT_SEQ });
+      // After the row update: kudos and comment writes lock the row FOR SHARE, so none can slip in after these deletes.
+      await m.query('DELETE FROM kudos WHERE activity_id = $1', [id]);
+      await m.query('DELETE FROM notifications WHERE activity_id = $1', [id]);
+      await m.query('DELETE FROM comments WHERE activity_id = $1', [id]);
     });
   }
 
@@ -100,25 +103,12 @@ export class ActivitiesService {
     };
   }
 
-  /** Newest first; only what `viewerId` may see. */
-  async listForUser(viewerId: string, ownerId: string, cursor: string | undefined, limit: number): Promise<ActivityPage> {
-    const owner = await this.ds.manager.findOneBy(User, { id: ownerId });
-    if (!owner) throw notFound();
-    if (!profileVisibleTo(owner, viewerId)) return { items: [], nextCursor: null };
-    const query = this.ds.getRepository(Activity).createQueryBuilder('a').where('a.user_id = :ownerId AND NOT a.deleted', { ownerId });
-    if (ownerId !== viewerId) query.andWhere(`a.visibility = 'PUBLIC'`);
-    if (cursor) {
-      const [startTime, id] = decodeListCursor(cursor);
-      query.andWhere('(a.start_time, a.id) < (:startTime, :id)', { startTime, id });
-    }
-    const rows = await query.orderBy('a.start_time', 'DESC').addOrderBy('a.id', 'DESC').limit(limit + 1).getMany();
-    const page = rows.slice(0, limit);
-    const sets = await loadSets(this.ds.manager, page.map((a) => a.id));
-    const last = page[page.length - 1];
-    return {
-      items: page.map((a) => toDto(a, sets.get(a.id))),
-      nextCursor: rows.length > limit ? Buffer.from(JSON.stringify([last.startTime, last.id])).toString('base64url') : null,
-    };
+  /** Live activities by id with their gym sets, for feed items. */
+  async dtos(ids: string[]): Promise<Map<string, ActivityDto>> {
+    if (!ids.length) return new Map();
+    const rows = await this.ds.manager.findBy(Activity, { id: In(ids), deleted: false });
+    const sets = await loadSets(this.ds.manager, ids);
+    return new Map(rows.map((a) => [a.id, toDto(a, sets.get(a.id))]));
   }
 
   /** Every live activity of a user with gym sets, for the data export. */
@@ -129,11 +119,11 @@ export class ActivitiesService {
   }
 
   /** The activity when `viewerId` may see it; 404 exactly like a missing one otherwise. */
-  private async visible(viewerId: string, id: string): Promise<{ activity: Activity; owner: User }> {
+  async visible(viewerId: string, id: string): Promise<{ activity: Activity; owner: User }> {
     const activity = await this.ds.manager.findOneBy(Activity, { id });
     if (!activity) throw notFound();
     const owner = await this.ds.manager.findOneByOrFail(User, { id: activity.userId });
-    if (!activityVisibleTo(activity, owner, viewerId)) throw notFound();
+    if (!activityVisibleTo(activity, owner, viewerId, await isFollower(this.ds, viewerId, owner.id))) throw notFound();
     return { activity, owner };
   }
 
@@ -224,14 +214,4 @@ function decodeSeq(cursor: string): number {
   const match = /^s(\d{1,15})$/.exec(Buffer.from(cursor, 'base64url').toString());
   if (!match) throw apiError(400, 'VALIDATION_FAILED', 'Invalid cursor');
   return Number(match[1]);
-}
-
-function decodeListCursor(cursor: string): [number, string] {
-  try {
-    const [startTime, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString()) as unknown[];
-    if (Number.isSafeInteger(startTime) && typeof id === 'string' && isUUID(id)) return [startTime as number, id];
-  } catch {
-    // fall through
-  }
-  throw apiError(400, 'VALIDATION_FAILED', 'Invalid cursor');
 }

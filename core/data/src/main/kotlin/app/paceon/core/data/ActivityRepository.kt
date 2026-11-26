@@ -3,12 +3,15 @@ package app.paceon.core.data
 import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
+import app.paceon.core.common.BEST_EFFORT_DISTANCES_M
+import app.paceon.core.common.bestEffortsMs
 import app.paceon.core.common.computeStats
 import app.paceon.core.common.io.GpxException
 import app.paceon.core.common.io.activityTypeFromGpx
 import app.paceon.core.common.io.parseGpx
 import app.paceon.core.common.io.writeGpx
 import app.paceon.core.database.ActivityEntity
+import app.paceon.core.database.BestEffortEntity
 import app.paceon.core.database.GymSetEntity
 import app.paceon.core.database.PaceonDatabase
 import app.paceon.core.database.toEntity
@@ -42,6 +45,7 @@ class ActivityRepository @Inject constructor(
     private val activityDao = db.activityDao()
     private val trackPointDao = db.trackPointDao()
     private val gymSetDao = db.gymSetDao()
+    private val bestEffortDao = db.bestEffortDao()
 
     fun observeActivities(): Flow<List<ActivityEntity>> = activityDao.observeAll()
 
@@ -49,11 +53,21 @@ class ActivityRepository @Inject constructor(
 
     fun observeGymSets(activityId: String): Flow<List<GymSetEntity>> = gymSetDao.observeForActivity(activityId)
 
+    fun observeBestEfforts(): Flow<List<BestEffortEntity>> = bestEffortDao.observeAll()
+
     suspend fun getActivity(id: String): ActivityEntity? = activityDao.getById(id)
 
     suspend fun getGymSets(activityId: String): List<GymSetEntity> = gymSetDao.getForActivity(activityId)
 
     suspend fun getTrack(activityId: String): List<TrackPoint> = trackPointDao.getForActivity(activityId).map { it.toModel() }
+
+    /** Computes best efforts for tracked activities saved before they existed (database v4). */
+    suspend fun backfillBestEfforts() {
+        for (id in bestEffortDao.activitiesMissingEfforts(BEST_EFFORT_DISTANCES_M.first().toDouble())) {
+            val track = getTrack(id)
+            bestEffortDao.insertAll(withContext(Dispatchers.Default) { bestEffortRows(id, track) })
+        }
+    }
 
     /** Inserts or updates [activity]; its gym sets are replaced by [gymSets]. */
     suspend fun save(activity: ActivityEntity, gymSets: List<GymSetEntity>) = db.withTransaction {
@@ -75,13 +89,14 @@ class ActivityRepository @Inject constructor(
      * @throws IOException when the file cannot be read
      */
     suspend fun importGpx(uri: Uri, fallbackTitle: String): String {
-        val (bytes, track, stats) = withContext(Dispatchers.IO) {
+        val id = UUID.randomUUID().toString()
+        val (bytes, track, derived) = withContext(Dispatchers.IO) {
             val bytes = context.contentResolver.openInputStream(uri)?.use { it.readAtMost(MAX_IMPORT_BYTES) }
                 ?: throw IOException("Cannot open $uri")
             val track = parseGpx(ByteArrayInputStream(bytes))
-            Triple(bytes, track, computeStats(track.points))
+            Triple(bytes, track, computeStats(track.points) to bestEffortRows(id, track.points))
         }
-        val id = UUID.randomUUID().toString()
+        val (stats, efforts) = derived
         val now = System.currentTimeMillis()
         val originalPath = "originals/$id.gpx"
         val originalFile = File(context.filesDir, originalPath)
@@ -109,6 +124,7 @@ class ActivityRepository @Inject constructor(
                     ),
                 )
                 trackPointDao.insertAll(track.points.mapIndexed { seq, point -> point.toEntity(id, seq) })
+                bestEffortDao.insertAll(efforts)
             }
         } catch (e: Exception) {
             originalFile.delete()
@@ -127,6 +143,10 @@ class ActivityRepository @Inject constructor(
         }
     }
 }
+
+/** Best-effort rows for an activity's stored track; empty when it is shorter than 1 km. */
+fun bestEffortRows(activityId: String, points: List<TrackPoint>): List<BestEffortEntity> =
+    bestEffortsMs(points, BEST_EFFORT_DISTANCES_M).map { (distance, timeMs) -> BestEffortEntity(activityId, distance, timeMs) }
 
 private fun InputStream.readAtMost(limit: Long): ByteArray {
     val out = ByteArrayOutputStream()

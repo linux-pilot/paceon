@@ -30,3 +30,11 @@ val ActivityType.metrics: Set<Metric>
 
 /** Distance a pace refers to: swimmers use time per 100 m, everyone else time per km. */
 val ActivityType.paceDistanceM: Int get() = if (this == ActivityType.SWIM) 100 else 1000
+
+/** Fastest plausible speed (m/s); anything faster is a GPS jump, not a performance. */
+val ActivityType.maxPlausibleSpeedMps: Double
+    get() = when (this) {
+        ActivityType.RUN -> 12.0
+        ActivityType.WALK, ActivityType.HIKE -> 7.0
+        else -> 30.0
+    }

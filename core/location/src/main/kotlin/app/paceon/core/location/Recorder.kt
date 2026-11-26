@@ -11,6 +11,7 @@ import app.paceon.core.common.MAX_FIX_ACCURACY_M
 import app.paceon.core.common.RecordingTrack
 import app.paceon.core.common.computeStats
 import app.paceon.core.data.SettingsRepository
+import app.paceon.core.data.bestEffortRows
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.PaceonDatabase
 import app.paceon.core.database.RecordingSessionEntity
@@ -21,6 +22,7 @@ import app.paceon.core.model.ActivitySource
 import app.paceon.core.model.ActivityType
 import app.paceon.core.model.RecordingStatus
 import app.paceon.core.model.TrackPoint
+import app.paceon.core.model.maxPlausibleSpeedMps
 import app.paceon.core.model.Visibility
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CompletableDeferred
@@ -53,14 +55,6 @@ private const val FLUSH_MS = 10_000L
 
 /** No usable fix for this long shows "searching for GPS". */
 private const val SIGNAL_LOST_MS = 10_000L
-
-/** Fastest plausible speed; faster steps are GPS jumps (see [RecordingTrack]). */
-private val ActivityType.maxSpeedMps: Double
-    get() = when (this) {
-        ActivityType.RUN -> 12.0
-        ActivityType.WALK, ActivityType.HIKE -> 7.0
-        else -> 30.0
-    }
 
 /** Default GPS interval: slower activities need fewer fixes for the same track quality. */
 private val ActivityType.defaultIntervalS: Int
@@ -165,7 +159,7 @@ class Recorder @Inject constructor(
                     )
                     db.recordingSessionDao().upsert(RecordingSessionEntity(id, RecordingStatus.RECORDING, 0, now))
                 }
-                track = RecordingTrack(type.maxSpeedMps)
+                track = RecordingTrack(type.maxPlausibleSpeedMps)
                 nextSeq = 0
                 _state.value = RecordingState.Active(
                     activityId = id,
@@ -216,7 +210,9 @@ class Recorder @Inject constructor(
             val now = System.currentTimeMillis()
             if (save) {
                 val points = db.trackPointDao().getForActivity(a.activityId).map { it.toModel() }
-                val stats = withContext(Dispatchers.Default) { computeStats(points) }
+                val (stats, efforts) = withContext(Dispatchers.Default) {
+                    computeStats(points) to bestEffortRows(a.activityId, points)
+                }
                 val activity = checkNotNull(db.activityDao().getById(a.activityId))
                 db.withTransaction {
                     db.activityDao().upsert(
@@ -233,6 +229,7 @@ class Recorder @Inject constructor(
                             updatedAt = now,
                         ),
                     )
+                    db.bestEffortDao().insertAll(efforts)
                     db.recordingSessionDao().delete()
                 }
             } else {
@@ -288,7 +285,7 @@ class Recorder @Inject constructor(
         }
         val entities = db.trackPointDao().getForActivity(activity.id)
         val points = entities.map { it.toModel() }
-        val restoredTrack = withContext(Dispatchers.Default) { RecordingTrack(activity.type.maxSpeedMps, points) }
+        val restoredTrack = withContext(Dispatchers.Default) { RecordingTrack(activity.type.maxPlausibleSpeedMps, points) }
         track = restoredTrack
         nextSeq = (entities.lastOrNull()?.seq ?: -1) + 1
         var activeMs = session.activeMs

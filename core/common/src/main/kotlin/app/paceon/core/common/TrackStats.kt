@@ -96,6 +96,37 @@ fun computeStats(points: List<TrackPoint>): TrackStats {
     )
 }
 
+/** Standard best-effort distances; the half marathon is rounded up so an effort always covers it. */
+val BEST_EFFORT_DISTANCES_M = listOf(1_000, 5_000, 10_000, 21_098, 42_195)
+
+/**
+ * Fastest elapsed time (ms) between two fixes covering each of [distancesM]; distances the track is
+ * too short for are missing. Gaps between segments add time but no distance, as in [computeStats].
+ * Without interpolation a stretch covers at least the distance, so an effort is never faster than recorded.
+ */
+fun bestEffortsMs(points: List<TrackPoint>, distancesM: List<Int>): Map<Int, Long> {
+    if (points.size < 2) return emptyMap()
+    val cumulative = DoubleArray(points.size)
+    for (i in 1 until points.size) {
+        val a = points[i - 1]
+        val b = points[i]
+        cumulative[i] = cumulative[i - 1] + if (a.segment == b.segment) haversineM(a.lat, a.lon, b.lat, b.lon) else 0.0
+    }
+    val result = LinkedHashMap<Int, Long>()
+    for (distance in distancesM) {
+        if (cumulative.last() < distance) continue
+        // Two pointers: for each end, the latest start that still covers the distance.
+        var start = 0
+        var best = Long.MAX_VALUE
+        for (end in 1 until points.size) {
+            while (cumulative[end] - cumulative[start + 1] >= distance) start++
+            if (cumulative[end] - cumulative[start] >= distance) best = min(best, points[end].time - points[start].time)
+        }
+        result[distance] = best
+    }
+    return result
+}
+
 private fun segments(points: List<TrackPoint>): List<List<TrackPoint>> {
     val result = mutableListOf<List<TrackPoint>>()
     var start = 0

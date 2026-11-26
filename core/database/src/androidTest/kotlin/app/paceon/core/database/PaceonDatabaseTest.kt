@@ -55,6 +55,26 @@ class PaceonDatabaseTest {
         assertTrue(db.gymSetDao().getForActivity("old").isEmpty())
     }
 
+    @Test
+    fun activitiesMissingEfforts_onlyFinishedTrackedLongEnoughWithoutRows() = runBlocking {
+        fun tracked(id: String, distanceM: Double) =
+            activity(id, startTime = 1_000).copy(distanceM = distanceM, source = ActivitySource.RECORDED)
+        db.activityDao().upsert(activity("manual", startTime = 1_000).copy(distanceM = 5_000.0))
+        db.activityDao().upsert(tracked("short", 500.0))
+        db.activityDao().upsert(tracked("done", 5_000.0))
+        db.activityDao().upsert(tracked("todo", 5_000.0).copy(source = ActivitySource.IMPORTED))
+        db.activityDao().upsert(tracked("recording", 5_000.0))
+        db.recordingSessionDao().upsert(
+            RecordingSessionEntity("recording", app.paceon.core.model.RecordingStatus.PAUSED, 0, null),
+        )
+        db.bestEffortDao().insertAll(listOf(BestEffortEntity("done", 1_000, 300_000)))
+
+        assertEquals(listOf("todo"), db.bestEffortDao().activitiesMissingEfforts(1_000.0))
+
+        db.activityDao().deleteById("done")
+        assertTrue("efforts cascade with their activity", db.bestEffortDao().observeAll().first().isEmpty())
+    }
+
     private fun activity(id: String, startTime: Long) = ActivityEntity(
         id = id,
         type = ActivityType.RUN,

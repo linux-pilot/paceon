@@ -18,21 +18,19 @@ import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import app.paceon.core.designsystem.EmptyState
 import app.paceon.feature.activities.ActivitiesGraph
 import app.paceon.feature.activities.activitiesGraph
 import app.paceon.feature.activities.navigateToActivity
+import app.paceon.feature.analytics.AnalyticsRoute
+import app.paceon.feature.analytics.HomeRoute
+import app.paceon.feature.analytics.analyticsScreen
+import app.paceon.feature.analytics.homeScreen
 import app.paceon.feature.recording.RecordRoute
 import app.paceon.feature.recording.recordScreen
 import app.paceon.feature.settings.SettingsRoute
 import app.paceon.feature.settings.settingsScreen
-import kotlinx.serialization.Serializable
-
-@Serializable data object HomeRoute
-@Serializable data object AnalyticsRoute
 
 private enum class TopLevelDestination(
     val route: Any,
@@ -51,6 +49,13 @@ fun PaceonApp() {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+
+    // Switch to the Activities tab (list, then detail) so Back leads to the list, and the
+    // calling tab's saved back stack cannot reopen this detail screen.
+    val openActivity: (String) -> Unit = { id ->
+        navController.navigate(ActivitiesGraph) { popUpTo(navController.graph.findStartDestination().id) }
+        navController.navigateToActivity(id)
+    }
 
     Scaffold(
         bottomBar = {
@@ -78,21 +83,11 @@ fun PaceonApp() {
             startDestination = HomeRoute,
             modifier = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding),
         ) {
-            composable<HomeRoute> { Placeholder(R.string.home_empty_title, R.string.home_empty_message) }
-            // Switch to the Activities tab (list, then detail) so Back leads to the list, and the
-            // Record tab's saved back stack cannot reopen this detail screen.
-            recordScreen(onFinished = { id ->
-                navController.navigate(ActivitiesGraph) { popUpTo(navController.graph.findStartDestination().id) }
-                navController.navigateToActivity(id)
-            })
+            homeScreen()
+            recordScreen(onFinished = openActivity)
             activitiesGraph(navController)
-            composable<AnalyticsRoute> { Placeholder(R.string.analytics_empty_title, R.string.analytics_empty_message) }
+            analyticsScreen(onOpenActivity = openActivity)
             settingsScreen()
         }
     }
 }
-
-// shortcut: screens are empty states until their feature modules land (Phase 4+).
-@Composable
-private fun Placeholder(@StringRes title: Int, @StringRes message: Int) =
-    EmptyState(stringResource(title), stringResource(message))

@@ -5,6 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added (Phase 4 — analytics)
+- Home dashboard: this week / month / year totals, all-time totals (activities, distance, moving
+  time, elevation gain) and average pace or speed per activity type.
+- Analytics screen per activity type: weekly (12), monthly (12) and yearly (5) bar charts of
+  distance, time, elevation, activity count and pace/speed; tap a bar for that period's statistics.
+- Personal records from GPS tracks: longest distance, most elevation gain, max speed, and fastest
+  1 km, 5 km, 10 km, half marathon and marathon; each record opens its activity.
+- Room v4 `best_effort` table (auto-migration), filled when a track is saved and backfilled for
+  older activities.
+
 ### Added
 - Network location fallback while GPS has no fix (Record screen shows "network location");
   network fixes pass the same 20 m accuracy filter before they are recorded.

@@ -4,9 +4,9 @@ Paceon is an independent, open-source Android app for recording and analysing ru
 hikes and workouts. It records GPS on the phone itself, keeps your data on the device, and needs no
 external fitness platform, wearable ecosystem or proprietary map key.
 
-> **Status:** early development (Phase 3 — GPS recording). GPS recording with live map, manual
-> activities, gym workouts, activity history and details, and GPX import/export work; analytics,
-> accounts and social features are not implemented yet.
+> **Status:** early development (Phase 4 — analytics). GPS recording with live map, manual
+> activities, gym workouts, activity history and details, GPX import/export, the Home dashboard and
+> analytics with personal records work; accounts and social features are not implemented yet.
 > See [CHANGELOG.md](CHANGELOG.md).
 
 ## Building
@@ -37,7 +37,7 @@ Native Android, Kotlin, Jetpack Compose + Material 3, MVVM, Hilt for dependency 
 | Module | Contents |
 |---|---|
 | `app` | Entry point, navigation shell, Hilt root |
-| `core:designsystem` | Monochrome Material 3 theme (light/dark), shared components |
+| `core:designsystem` | Monochrome Material 3 theme (light/dark), shared components, accessible bar chart |
 | `core:model` | Pure-Kotlin domain types; per-activity-type metric table |
 | `core:common` | Pure-Kotlin statistics engine (distance, moving time, max speed, elevation), formatting, GPX parser/writer |
 | `core:database` | Room database, entities, DAOs; schemas exported to `core/database/schemas/` |
@@ -45,6 +45,7 @@ Native Android, Kotlin, Jetpack Compose + Material 3, MVVM, Hilt for dependency 
 | `core:location` | `LocationSource` (platform `LocationManager`), `Recorder` state machine, `RecordingService` (location foreground service) |
 | `core:maps` | `RouteMap`: MapLibre map with route segments and position |
 | `feature:activities` | Activity list, details with route map, manual create/edit (incl. gym sets), import/export UI |
+| `feature:analytics` | Home dashboard (week/month/year/all-time totals, averages) and Analytics (trends per type, personal records) |
 | `feature:recording` | Record screen: permissions, GPS status, live stats and map, pause/resume/finish |
 | `feature:settings` | Map style URL, GPS interval |
 | `build-logic` | Gradle convention plugins shared by all modules |
@@ -66,6 +67,16 @@ Key decisions:
   (`ActivityType.metrics` in `core:model`); e.g. indoor activities never show elevation.
 - **Elevation gain/loss** uses a 5-sample moving average plus 3 m hysteresis, because raw GPS
   altitude noise would otherwise inflate climbing.
+- **Analytics** group activities by their local start date in their own time zone; weeks start on
+  the locale's first day of the week. Statistics are per activity type, and distance/elevation sum
+  only for types that report them. Averages divide distance by the moving time of activities that
+  have a distance.
+- **Personal records** come from GPS tracks only (recorded or imported, never manual entries).
+  Best efforts (1 km … marathon) are computed once when a track is saved and stored in
+  `best_effort` (Room v4); activities saved earlier are backfilled on app start. An effort is the
+  shortest elapsed time between two fixes covering the distance, without interpolation, so it is
+  never faster than what was recorded. Efforts or max speeds above the type's plausible top speed
+  are GPS errors and are ignored.
 - **GPX import** validates coordinates, timestamps (present, not backwards, not in the future),
   size (50 MB) and point count, and rejects DOCTYPEs (XXE / entity-expansion protection).
   Imported activities are private by default; units are metric only for now.

@@ -34,6 +34,17 @@ class TrackStatsTest {
     }
 
     @Test
+    fun bestEfforts_fastestStretch_gapCountsAsTimeNotDistance() {
+        val points = javaClass.getResourceAsStream("/reference_run.gpx")!!.use { parseGpx(it).points }
+        val efforts = bestEffortsMs(points, listOf(1_000, 2_500, 5_000))
+
+        assertEquals("1 km at 4 m/s in segment 1", 250_000.0, efforts.getValue(1_000).toDouble(), 5_000.0)
+        // 2.5 km needs both segments: from 495 m (165 s) to the end (1080 s), pause included.
+        assertEquals(915_000.0, efforts.getValue(2_500).toDouble(), 5_000.0)
+        assertNull("track is only 3 km", efforts[5_000])
+    }
+
+    @Test
     fun flatNoisyAltitude_hasNoElevationChange() {
         val (gain, loss) = elevationChange(List(200) { i -> 50.0 + if (i % 2 == 0) 2.0 else -2.0 })
         assertEquals(0.0, gain, 0.0)

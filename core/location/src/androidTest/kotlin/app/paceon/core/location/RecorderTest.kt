@@ -57,6 +57,7 @@ class RecorderTest {
             override val status = MutableStateFlow(SyncStatus())
             override fun requestSync() { syncRequests++ }
             override suspend fun onLoggedOut() = Unit
+            override suspend fun onAccountChanged() = Unit
         }
         val recorder = Recorder(context, db, LocationSource(context), SettingsRepository(context), sync)
         val restored = recorder.state.first { it != RecordingState.Loading } as RecordingState.Active

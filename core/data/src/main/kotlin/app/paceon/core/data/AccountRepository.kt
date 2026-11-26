@@ -122,8 +122,8 @@ class AccountRepository @Inject constructor(
             tokenStore.clear()
             throw e
         }
-        // The server revoked the previous account's session without a logout: its sync state must not leak into this one.
-        if (tokenStore.previousUserId().let { it != null && it != me.id }) syncManager.onLoggedOut()
+        // The previous account's sync state (versions, cursor) must not leak into another account.
+        if (tokenStore.previousUserId().let { it != null && it != me.id }) syncManager.onAccountChanged()
         remember(me)
         syncManager.requestSync()
     }

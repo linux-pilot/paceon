@@ -37,6 +37,11 @@ import javax.inject.Singleton
 /** Largest activity file accepted for import; the file is held in memory while parsing. */
 private const val MAX_IMPORT_BYTES = 50L * 1024 * 1024
 
+// Server limits (docs/API.md): a longer text is rejected there and the activity would never sync.
+const val MAX_TITLE_LENGTH = 1000
+const val MAX_DESCRIPTION_LENGTH = 50_000
+const val MAX_EXERCISE_LENGTH = 200
+
 /** The local database is the source of truth for activities; imported originals live in files/originals. */
 @Singleton
 class ActivityRepository @Inject constructor(
@@ -135,7 +140,7 @@ class ActivityRepository @Inject constructor(
                     ActivityEntity(
                         id = id,
                         type = track.type,
-                        title = track.name ?: fallbackTitle,
+                        title = track.name?.take(MAX_TITLE_LENGTH) ?: fallbackTitle,
                         startTime = track.points.first().time,
                         zoneId = ZoneId.systemDefault().id,
                         distanceM = stats.distanceM,

@@ -47,7 +47,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import app.paceon.core.data.ActivityRepository
+import app.paceon.core.data.MAX_DESCRIPTION_LENGTH
+import app.paceon.core.data.MAX_EXERCISE_LENGTH
+import app.paceon.core.data.MAX_TITLE_LENGTH
 import app.paceon.core.data.SettingsRepository
+import app.paceon.core.data.zoneOf
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.GymSetEntity
 import app.paceon.core.designsystem.labelRes
@@ -298,7 +302,7 @@ private fun EditForm(
         }
         OutlinedTextField(
             value = form.title,
-            onValueChange = { v -> onChange { it.copy(title = v) } },
+            onValueChange = { v -> onChange { it.copy(title = v.take(MAX_TITLE_LENGTH)) } },
             label = { Text(stringResource(R.string.field_title)) },
             placeholder = { Text(defaultTitle) },
             singleLine = true,
@@ -331,7 +335,7 @@ private fun EditForm(
         if (form.type == ActivityType.GYM) GymSetsEditor(form.gymSets, showErrors, onChange)
         OutlinedTextField(
             value = form.description,
-            onValueChange = { v -> onChange { it.copy(description = v) } },
+            onValueChange = { v -> onChange { it.copy(description = v.take(MAX_DESCRIPTION_LENGTH)) } },
             label = { Text(stringResource(if (form.type == ActivityType.GYM) R.string.field_notes else R.string.field_description)) },
             minLines = 3,
             modifier = Modifier.fillMaxWidth(),
@@ -369,7 +373,7 @@ private fun GymSetsEditor(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = set.exercise,
-                    onValueChange = { v -> updateSet(index) { it.copy(exercise = v) } },
+                    onValueChange = { v -> updateSet(index) { it.copy(exercise = v.take(MAX_EXERCISE_LENGTH)) } },
                     label = { Text(stringResource(R.string.field_exercise)) },
                     isError = showErrors && set.exercise.isBlank(),
                     singleLine = true,
@@ -399,7 +403,7 @@ private fun GymSetsEditor(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun StartTimePicker(startTime: Long, zoneId: String, onChange: (Long) -> Unit) {
-    val zone = ZoneId.of(zoneId)
+    val zone = zoneOf(zoneId)
     val local = Instant.ofEpochMilli(startTime).atZone(zone)
     var pickDate by rememberSaveable { mutableStateOf(false) }
     var pickTime by rememberSaveable { mutableStateOf(false) }

@@ -3,13 +3,24 @@ package app.paceon.core.data
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.model.Metric
 import app.paceon.core.model.metrics
+import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
+/**
+ * The zone of a stored zone id, or the device's zone when this device cannot resolve it: a synced
+ * activity may carry an id from a newer tz database (or any string another client sent).
+ */
+fun zoneOf(zoneId: String): ZoneId = try {
+    ZoneId.of(zoneId)
+} catch (_: DateTimeException) {
+    ZoneId.systemDefault()
+}
+
 /** Start date in the activity's own zone: a run abroad counts on the day it happened there. */
 val ActivityEntity.localDate: LocalDate
-    get() = Instant.ofEpochMilli(startTime).atZone(ZoneId.of(zoneId)).toLocalDate()
+    get() = Instant.ofEpochMilli(startTime).atZone(zoneOf(zoneId)).toLocalDate()
 
 /** Sums of reliable metrics only: distance and elevation count where the type can report them. */
 data class Totals(

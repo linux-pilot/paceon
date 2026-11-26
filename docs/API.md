@@ -13,8 +13,9 @@ Codes: `EMAIL_TAKEN`, `USERNAME_TAKEN`, `INVALID_CREDENTIALS`, `EMAIL_NOT_VERIFI
 ## Authentication
 
 Email + password (argon2id). Access token: JWT, 15 min. Refresh token: opaque random 256 bit,
-stored hashed, rotated on every use; reusing a rotated token revokes the whole session (token
-family). Auth endpoints and `DELETE /me` are rate limited (10 requests/min/IP, 429). Everything except `/auth/*` needs
+stored hashed, rotated on every use; presenting a rotated token again more than 2 min after its
+rotation revokes the whole session (token family); within 2 min it rotates again (a retry whose
+answer was lost). Auth endpoints and `DELETE /me` are rate limited (10 requests/min/IP, 429). Everything except `/auth/*` needs
 `Authorization: Bearer <accessToken>`.
 
 | Method | Path | Body | Result |
@@ -119,12 +120,15 @@ PUBLIC profile, PRIVATE default activity visibility and `hideStartFinishM` 200.
   `dirty = 0` only if `updated_at` is unchanged since it was read (an edit made meanwhile stays
   dirty and is pushed against the new version). Every local deletion is queued, even of an
   activity this device never uploaded (it may exist remotely); pending deletions are DELETEd and
-  204 or 404 clears them. A PUT answered 400 or 404 (invalid, or owned by another account) leaves
-  that activity dirty and the run continues with the next one.
+  204 or 404 clears them. A PUT answered 400 (invalid) leaves that activity dirty; one answered 404
+  (owned by another account) becomes `dirty = 0` and stays on this device only. Either way the run
+  continues with the next one. The Android forms cap texts at the server's limits.
 - Pull: changes after the stored cursor; deleted → removed locally; unknown → inserted clean, its
   track fetched and best efforts computed; known and clean → metadata updated; known and dirty →
   kept (the next push resolves it by `updatedAt`). The cursor is saved after every page.
 - Sync runs in WorkManager (network required): after login, after local changes, on app start,
   every 6 h, and on "Sync now". Only while signed in.
-- Logout keeps local activities; they become `dirty = 1, remote_version = null` and the cursor is
-  cleared. Pending deletions stay, so nothing deleted on this device comes back.
+- Logout keeps local activities and their sync state (versions, cursor), so signing in to the same
+  account again continues incrementally. Signing in to a different account sets every activity to
+  `dirty = 1, remote_version = null` and clears the cursor. Pending deletions stay either way, so
+  nothing deleted on this device comes back.

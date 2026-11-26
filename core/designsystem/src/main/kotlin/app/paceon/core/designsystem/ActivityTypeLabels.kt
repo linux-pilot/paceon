@@ -2,6 +2,7 @@ package app.paceon.core.designsystem
 
 import androidx.annotation.StringRes
 import app.paceon.core.model.ActivityType
+import app.paceon.core.model.Visibility
 
 @StringRes
 fun ActivityType.labelRes(): Int = when (this) {
@@ -14,4 +15,11 @@ fun ActivityType.labelRes(): Int = when (this) {
     ActivityType.INDOOR_RIDE -> R.string.type_indoor_ride
     ActivityType.GYM -> R.string.type_gym
     ActivityType.CUSTOM -> R.string.type_custom
+}
+
+@StringRes
+fun Visibility.labelRes(): Int = when (this) {
+    Visibility.PUBLIC -> R.string.visibility_public
+    Visibility.FOLLOWERS -> R.string.visibility_followers
+    Visibility.PRIVATE -> R.string.visibility_private
 }

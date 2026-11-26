@@ -119,7 +119,8 @@ registered in `src/app.module.ts`. `synchronize` is never used.
 
 - **Auth**: argon2id password hashes. Access tokens are 15-minute HS256 JWTs. Refresh tokens are
   random 256-bit values stored as SHA-256 hashes with a family id, valid 30 days and rotated on
-  every use; presenting a rotated token again revokes the whole family. Verification (24 h) and
+  every use; presenting a rotated token again more than 2 minutes after its rotation revokes the
+  whole family (within 2 minutes it is a retry whose answer was lost). Verification (24 h) and
   reset (1 h) tokens are random, stored hashed and single use; a reset revokes every session.
   `/auth/*` and `DELETE /me` (password check) are limited to 10 requests per minute per IP and route.
   Refresh-token rotation and revocation hold a per-family advisory lock, so a logout, reuse

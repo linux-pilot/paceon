@@ -17,7 +17,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.paceon.core.data.AccountError
 import app.paceon.core.data.AccountException
-import app.paceon.core.model.Visibility
 
 /** A one-shot snackbar text: a resource or the message for an [AccountException]. */
 internal data class Notice(@param:StringRes val text: Int? = null, val error: AccountException? = null)
@@ -46,13 +45,6 @@ internal fun NoticeEffect(notice: Notice?, snackbar: SnackbarHostState, onShown:
         snackbar.showSnackbar(text)
         onShown()
     }
-}
-
-@StringRes
-internal fun Visibility.labelRes(): Int = when (this) {
-    Visibility.PUBLIC -> R.string.visibility_public
-    Visibility.FOLLOWERS -> R.string.visibility_followers
-    Visibility.PRIVATE -> R.string.visibility_private
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

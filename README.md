@@ -108,7 +108,8 @@ Key decisions:
   syncs through WorkManager; the local database stays the source of truth until the server
   acknowledges a change. Activities carry client UUIDs (idempotent uploads), a server version and a
   dirty flag (Room v6); conflicts are resolved by the newer edit, tracks are immutable once
-  uploaded, deletions travel as tombstones. Logout keeps local data and marks it for upload.
+  uploaded, deletions travel as tombstones. Logout keeps local data and its sync state; signing in
+  to a different account marks everything for upload to it.
 - **Privacy is enforced by the server**: private and followers-only activities are 404 for other
   users, and tracks shown to others have the start/finish radius and privacy zones cut out in SQL
   (PostGIS) before they leave the API. Owners always get their raw data.

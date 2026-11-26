@@ -10,25 +10,23 @@ import app.paceon.core.database.TrackPointEntity
 import app.paceon.core.database.toEntity
 import app.paceon.core.model.TrackPoint
 import app.paceon.core.network.ActivityDto
-import app.paceon.core.network.ApiError
 import app.paceon.core.network.GymSetDto
 import app.paceon.core.network.PaceonApi
 import app.paceon.core.network.PutActivityRequest
 import app.paceon.core.network.RemoteActivity
 import app.paceon.core.network.TrackPointDto
+import app.paceon.core.network.apiError
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import retrofit2.HttpException
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val TAG = "SyncEngine"
-private val errorJson = Json { ignoreUnknownKeys = true }
 
 /**
  * Pushes local changes, then pulls the server's (docs/API.md, "Android sync semantics"). Every local
@@ -48,7 +46,7 @@ class SyncEngine @Inject constructor(
     private val bestEffortDao = db.bestEffortDao()
     private val pendingDeletionDao = db.pendingDeletionDao()
 
-    /** One run at a time; also keeps [resetAfterLogout] from interleaving with a run. */
+    /** One run at a time; also keeps [resetSyncState] from interleaving with a run. */
     private val lock = Mutex()
 
     /** @throws java.io.IOException or [HttpException] when the server cannot be reached or refuses. */
@@ -66,10 +64,10 @@ class SyncEngine @Inject constructor(
     }
 
     /**
-     * Local activities stay; they are uploaded again to whichever account signs in next. Pending
-     * deletions stay too, so nothing deleted here comes back; foreign ids answer 404 and clear.
+     * A different account signed in: every local activity is uploaded to it. Pending deletions stay,
+     * so nothing deleted here comes back; foreign ids answer 404 and clear.
      */
-    suspend fun resetAfterLogout() = lock.withLock {
+    suspend fun resetSyncState() = lock.withLock {
         activityDao.resetSyncState()
         store.clear()
     }
@@ -96,12 +94,14 @@ class SyncEngine @Inject constructor(
                     // Ours is newer. Another conflict fails the run; the next run resolves it again.
                     api.putActivity(id, PutActivityRequest(dto, server.version, points))
                 }
-                // Rejected for good (validation, or the id belongs to another account): it stays
-                // dirty, and the rest of the run must not be blocked by it.
-                400, 404 -> {
-                    Log.w(TAG, "Server rejected activity $id (${e.code()})", e)
+                // Rejected for good (validation): it stays dirty, and the rest of the run must not be blocked by it.
+                400 -> {
+                    Log.w(TAG, "Server rejected activity $id", e)
                     return
                 }
+                // The id belongs to another account: keep it on this device only, without re-uploading
+                // its track every run, until a different account signs in (resetSyncState).
+                404 -> return activityDao.markLocalOnly(id, activity.updatedAt)
                 else -> throw e
             }
         }
@@ -156,9 +156,6 @@ class SyncEngine @Inject constructor(
         original?.let { withContext(Dispatchers.IO) { File(context.filesDir, it).delete() } }
     }
 }
-
-private fun HttpException.apiError(): ApiError? =
-    runCatching { response()?.errorBody()?.string()?.let { errorJson.decodeFromString(ApiError.serializer(), it) } }.getOrNull()
 
 private fun ActivityEntity.toDto(sets: List<GymSetEntity>) = ActivityDto(
     id = id,

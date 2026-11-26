@@ -59,10 +59,6 @@
     <string name="error_duration">Enter a duration</string>
     <string name="error_number">Enter a valid number</string>
 
-    <string name="visibility_public">Everyone</string>
-    <string name="visibility_followers">Followers</string>
-    <string name="visibility_private">Only me</string>
-
     <string name="calendar_title">Training calendar</string>
     <string name="calendar_month">Month</string>
     <string name="calendar_week">Week</string>

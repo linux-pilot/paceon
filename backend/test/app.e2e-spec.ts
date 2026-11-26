@@ -114,9 +114,13 @@ describe('auth', () => {
 
     const second = (await api().post('/api/v1/auth/refresh').send({ refreshToken: first.refreshToken }).expect(200)).body;
     expect(second.refreshToken).not.toBe(first.refreshToken);
-    // Reusing the rotated token revokes the family, including the token issued by the rotation.
+    // A retry right after the rotation (its answer was lost) rotates again.
+    const retried = (await api().post('/api/v1/auth/refresh').send({ refreshToken: first.refreshToken }).expect(200)).body;
+    // After the grace period the rotated token counts as leaked: the family is revoked, including the tokens it issued.
+    await app.get(DataSource).query(`UPDATE refresh_tokens SET used_at = now() - interval '1 hour' WHERE used_at IS NOT NULL AND user_id = (SELECT id FROM users WHERE email = $1)`, [email]);
     expect((await api().post('/api/v1/auth/refresh').send({ refreshToken: first.refreshToken }).expect(401)).body.code).toBe('INVALID_TOKEN');
     await api().post('/api/v1/auth/refresh').send({ refreshToken: second.refreshToken }).expect(401);
+    await api().post('/api/v1/auth/refresh').send({ refreshToken: retried.refreshToken }).expect(401);
 
     const third = (await api().post('/api/v1/auth/login').send({ email, password: PASSWORD }).expect(200)).body;
     await api().post('/api/v1/auth/logout').send({ refreshToken: third.refreshToken }).expect(204);

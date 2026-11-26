@@ -131,6 +131,20 @@ class SyncEngineTest {
     }
 
     @Test
+    fun foreignId_404_staysLocalUntilAccountChanges() = runBlocking {
+        db.activityDao().upsert(activity("a"))
+        db.trackPointDao().insertAll(track(2).mapIndexed { seq, p -> p.toEntity("a", seq) })
+        server.enqueue(MockResponse.Builder().code(404).build())
+        server.enqueue(ok(ChangesPage.serializer(), ChangesPage(emptyList(), hasMore = false)))
+
+        engine.sync()
+
+        assertFalse("not re-uploaded with its track every run", db.activityDao().getById("a")!!.dirty)
+        engine.resetSyncState()
+        assertTrue("uploaded to the next account", db.activityDao().getById("a")!!.dirty)
+    }
+
+    @Test
     fun conflict_localNewer_overwritesServer() = runBlocking {
         db.activityDao().upsert(activity("a", updatedAt = 2_000, remoteVersion = 1))
         server.enqueue(conflict(RemoteActivity("a", 3, false, false, dto("a", updatedAt = 1_500, title = "Server"))))
@@ -250,6 +264,7 @@ class SyncEngineTest {
             requests++
         }
         override suspend fun onLoggedOut() = Unit
+        override suspend fun onAccountChanged() = Unit
     }
 }
 

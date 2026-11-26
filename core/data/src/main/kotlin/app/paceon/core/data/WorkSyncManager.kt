@@ -91,7 +91,11 @@ internal class WorkSyncManager @Inject constructor(
     override suspend fun onLoggedOut() {
         workManager.cancelUniqueWork(SYNC_NOW).await()
         workManager.cancelUniqueWork(SYNC_PERIODIC).await()
-        engine.get().resetAfterLogout() // waits for a run that is still stopping
+    }
+
+    override suspend fun onAccountChanged() {
+        onLoggedOut()
+        engine.get().resetSyncState() // waits for a run that is still stopping
     }
 }
 

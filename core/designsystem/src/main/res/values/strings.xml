@@ -8,4 +8,7 @@
     <string name="type_indoor_ride">Indoor ride</string>
     <string name="type_gym">Gym workout</string>
     <string name="type_custom">Other</string>
+    <string name="visibility_public">Everyone</string>
+    <string name="visibility_followers">Followers</string>
+    <string name="visibility_private">Only me</string>
 </resources>

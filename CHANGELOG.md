@@ -33,6 +33,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   after sign-out is discarded; sign-out completes even when its screen closes; the account-switch
   reset still works after the Keystore key is lost.
 
+### Fixed (Phase 5 re-audit)
+- An activity whose time zone id this device does not know (synced from a device with a newer tz
+  database, or sent by another client) no longer crashes Home, Analytics, the calendar and the
+  activity screens; it is shown in the device's zone.
+- Titles, descriptions and exercise names are capped at the server's limits (1000, 50 000, 200
+  characters); a longer text, e.g. a long GPX track name, made the activity fail to sync forever.
+- Signing out and back in to the same account no longer re-uploads every activity with its track;
+  only signing in to a different account marks local activities for upload.
+- An activity the server refuses as another account's (404) is no longer re-uploaded with its track
+  on every sync; it stays on the device.
+- A refresh token presented again within 2 minutes of its rotation (a retry whose answer was lost
+  on a flaky connection) rotates again instead of signing the user out everywhere.
+
 ### Added (Phase 4 — completion)
 - Training calendar (Activities → calendar icon): month and week views, activities and planned
   workouts per day, training volume and "planned done" for the visible range.

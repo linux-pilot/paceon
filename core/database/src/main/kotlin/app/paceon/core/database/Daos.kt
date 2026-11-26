@@ -44,7 +44,11 @@ interface ActivityDao {
     )
     suspend fun markSynced(id: String, version: Long, sentUpdatedAt: Long)
 
-    /** After logout: everything is uploaded again to whichever account signs in next. */
+    /** The server refused [id] as another account's: clean (no re-upload every run) unless edited since [sentUpdatedAt]. */
+    @Query("UPDATE activity SET dirty = 0 WHERE id = :id AND updated_at = :sentUpdatedAt")
+    suspend fun markLocalOnly(id: String, sentUpdatedAt: Long)
+
+    /** A different account signed in: everything is uploaded to it. */
     @Query("UPDATE activity SET dirty = 1, remote_version = NULL")
     suspend fun resetSyncState()
 }

@@ -12,6 +12,9 @@ interface SyncManager {
     /** Schedules a sync as soon as the network allows; no-op while signed out. */
     fun requestSync()
 
-    /** Local data stays; it is marked for upload to whichever account signs in next. */
+    /** Stops syncing. Local data and its sync state stay, so the same account continues where it left off. */
     suspend fun onLoggedOut()
+
+    /** A different account signed in: stops syncing and marks every local activity for upload to it. */
+    suspend fun onAccountChanged()
 }

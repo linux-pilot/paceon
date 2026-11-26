@@ -40,9 +40,6 @@
     <string name="profile_visibility_hint">A profile that is not public also hides all your activities from others.</string>
     <string name="default_activity_visibility">New activities</string>
     <string name="default_activity_visibility_hint">Used for activities you record or add from now on. You can change each activity later.</string>
-    <string name="visibility_public">Everyone</string>
-    <string name="visibility_followers">Followers</string>
-    <string name="visibility_private">Only me</string>
     <string name="hide_start_finish">Hide start and finish</string>
     <string name="hide_start_finish_hint">Others do not see the part of your route within this distance of its start and finish.</string>
     <string name="hide_off">Off</string>

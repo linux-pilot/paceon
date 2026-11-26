@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { refreshDecision } from './tokens.js';
+import { refreshDecision, REUSE_GRACE_MS } from './tokens.js';
 
 const now = new Date('2026-01-01T00:00:00Z');
 const later = new Date('2026-01-02T00:00:00Z');
@@ -10,8 +10,13 @@ describe('refresh token rotation', () => {
     expect(refreshDecision({ usedAt: null, revokedAt: null, expiresAt: later }, now)).toBe('rotate');
   });
 
-  it('treats a rotated token presented again as reuse', () => {
+  it('treats a rotated token presented again after the grace period as reuse', () => {
     expect(refreshDecision({ usedAt: earlier, revokedAt: null, expiresAt: later }, now)).toBe('reuse');
+    expect(refreshDecision({ usedAt: new Date(now.getTime() - REUSE_GRACE_MS), revokedAt: null, expiresAt: later }, now)).toBe('reuse');
+  });
+
+  it('rotates again within the grace period (a retry whose answer was lost)', () => {
+    expect(refreshDecision({ usedAt: new Date(now.getTime() - REUSE_GRACE_MS + 1), revokedAt: null, expiresAt: later }, now)).toBe('rotate');
   });
 
   it('rejects unknown, revoked and expired tokens', () => {

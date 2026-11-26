@@ -87,7 +87,8 @@ export class AuthService {
         const token = await m.findOneBy(RefreshToken, { id: found.id });
         const decision = refreshDecision(token, new Date());
         if (decision === 'rotate') {
-          await m.update(RefreshToken, found.id, { usedAt: new Date() });
+          // Keeps the first use, so retries cannot stretch the grace period.
+          await m.update(RefreshToken, { id: found.id, usedAt: IsNull() }, { usedAt: new Date() });
           return this.issue(found.userId, found.familyId, m);
         }
         // A rotated token presented again leaked: revoke the whole family.

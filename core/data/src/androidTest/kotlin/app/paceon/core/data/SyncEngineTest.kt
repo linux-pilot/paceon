@@ -210,23 +210,22 @@ class SyncEngineTest {
     }
 
     @Test
-    fun deletingUploadedActivity_sendsDeleteAndClearsIt() = runBlocking {
+    fun deletingActivity_alwaysSendsDelete_404Clears() = runBlocking {
         val sync = FakeSyncManager()
         val repository = ActivityRepository(db, context, sync, SettingsRepository(context))
         db.activityDao().upsert(activity("a", remoteVersion = 1, dirty = false))
         db.activityDao().upsert(activity("local"))
         repository.delete("a")
         repository.delete("local")
-        assertEquals("only uploaded activities are deleted remotely", listOf("a"), db.pendingDeletionDao().getAll())
-        assertEquals(1, sync.requests)
+        assertEquals("never-uploaded ids may still exist remotely", listOf("a", "local"), db.pendingDeletionDao().getAll().sorted())
+        assertEquals(2, sync.requests)
         server.enqueue(MockResponse.Builder().code(204).build())
+        server.enqueue(MockResponse.Builder().code(404).build())
         server.enqueue(ok(ChangesPage.serializer(), ChangesPage(emptyList(), hasMore = false)))
 
         engine.sync()
 
-        val delete = server.takeRequest()
-        assertEquals("DELETE", delete.method)
-        assertEquals("/api/v1/activities/a", delete.url.encodedPath)
+        assertEquals(setOf("/api/v1/activities/a", "/api/v1/activities/local"), List(2) { server.takeRequest().url.encodedPath }.toSet())
         assertTrue(db.pendingDeletionDao().getAll().isEmpty())
     }
 

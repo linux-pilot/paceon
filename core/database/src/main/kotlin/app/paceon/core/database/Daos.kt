@@ -71,9 +71,6 @@ interface PendingDeletionDao {
 
     @Query("DELETE FROM pending_deletion WHERE activity_id = :id")
     suspend fun delete(id: String)
-
-    @Query("DELETE FROM pending_deletion")
-    suspend fun deleteAll()
 }
 
 @Dao

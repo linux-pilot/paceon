@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import argon2 from 'argon2';
-import { DataSource, IsNull, MoreThan } from 'typeorm';
+import { DataSource, EntityManager, IsNull, MoreThan } from 'typeorm';
 import { apiError, isUniqueViolation, randomToken, sha256 } from '../common.js';
 import { config } from '../config.js';
 import { TokenPair } from '../dto.js';
@@ -78,20 +78,33 @@ export class AuthService {
   }
 
   async refresh(refreshToken: string): Promise<TokenPair> {
-    const token = await this.refreshTokens.findOneBy({ tokenHash: sha256(refreshToken) });
-    const decision = refreshDecision(token, new Date());
-    if (decision === 'rotate') {
-      // Claim atomically: of two concurrent uses only one rotates, the other counts as reuse.
-      const claimed = await this.refreshTokens.update({ id: token!.id, usedAt: IsNull() }, { usedAt: new Date() });
-      if (claimed.affected) return this.issue(token!.userId, token!.familyId);
-    }
-    if (decision !== 'invalid') await this.revokeFamily(token!.familyId);
-    throw apiError(401, 'INVALID_TOKEN', 'Invalid or expired refresh token');
+    const found = await this.refreshTokens.findOneBy({ tokenHash: sha256(refreshToken) });
+    const pair =
+      found &&
+      (await this.ds.transaction(async (m) => {
+        // Claim and successor insert under the family lock: a concurrent revocation sees both or neither.
+        await lockFamily(m, found.familyId);
+        const token = await m.findOneBy(RefreshToken, { id: found.id });
+        const decision = refreshDecision(token, new Date());
+        if (decision === 'rotate') {
+          await m.update(RefreshToken, found.id, { usedAt: new Date() });
+          return this.issue(found.userId, found.familyId, m);
+        }
+        // A rotated token presented again leaked: revoke the whole family.
+        if (decision === 'reuse') await m.update(RefreshToken, { familyId: found.familyId, revokedAt: IsNull() }, { revokedAt: new Date() });
+        return null;
+      }));
+    if (!pair) throw apiError(401, 'INVALID_TOKEN', 'Invalid or expired refresh token');
+    return pair;
   }
 
   async logout(refreshToken: string): Promise<void> {
     const token = await this.refreshTokens.findOneBy({ tokenHash: sha256(refreshToken) });
-    if (token) await this.revokeFamily(token.familyId);
+    if (!token) return;
+    await this.ds.transaction(async (m) => {
+      await lockFamily(m, token.familyId);
+      await m.update(RefreshToken, { familyId: token.familyId, revokedAt: IsNull() }, { revokedAt: new Date() });
+    });
   }
 
   async requestPasswordReset(email: string): Promise<void> {
@@ -116,22 +129,24 @@ export class AuthService {
     return this.ds.transaction(async (m) => {
       const userId = await this.consumeEmailToken(token, 'RESET', m);
       if (!userId) return false;
+      // Wait for refreshes in flight so their successor tokens are revoked too; sorted to avoid deadlocks.
+      const families: { family_id: string }[] = await m.query(
+        'SELECT DISTINCT family_id FROM refresh_tokens WHERE user_id = $1 AND revoked_at IS NULL ORDER BY family_id',
+        [userId],
+      );
+      for (const { family_id } of families) await lockFamily(m, family_id);
       await m.update(User, userId, { passwordHash });
       await m.update(RefreshToken, { userId, revokedAt: IsNull() }, { revokedAt: new Date() });
       return true;
     });
   }
 
-  private async issue(userId: string, familyId: string): Promise<TokenPair> {
+  private async issue(userId: string, familyId: string, m = this.ds.manager): Promise<TokenPair> {
     const exp = Math.floor(Date.now() / 1000) + ACCESS_TTL_S;
     const accessToken = await this.jwt.signAsync({ sub: userId, exp });
     const refreshToken = randomToken();
-    await this.refreshTokens.insert({ userId, familyId, tokenHash: sha256(refreshToken), expiresAt: new Date(Date.now() + REFRESH_TTL_MS) });
+    await m.insert(RefreshToken, { userId, familyId, tokenHash: sha256(refreshToken), expiresAt: new Date(Date.now() + REFRESH_TTL_MS) });
     return { accessToken, refreshToken, accessExpiresAt: exp * 1000 };
-  }
-
-  private async revokeFamily(familyId: string): Promise<void> {
-    await this.refreshTokens.update({ familyId, revokedAt: IsNull() }, { revokedAt: new Date() });
   }
 
   /** A new link replaces older unused ones of the same purpose. */
@@ -156,3 +171,8 @@ export class AuthService {
 }
 
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
+
+/** Serializes rotation and revocation of one refresh-token family until the transaction ends. */
+async function lockFamily(m: EntityManager, familyId: string): Promise<void> {
+  await m.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [familyId]);
+}

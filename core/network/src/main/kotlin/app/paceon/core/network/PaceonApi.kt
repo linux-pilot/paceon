@@ -49,4 +49,7 @@ data class Session(val userId: String, val email: String, val username: String)
 /** Implemented by the token store; observed by sync and the account screens. */
 interface SessionProvider {
     val session: StateFlow<Session?>
+
+    /** Waits until the stored session is loaded; [session] is null until then (e.g. a cold-started worker). */
+    suspend fun currentSession(): Session?
 }

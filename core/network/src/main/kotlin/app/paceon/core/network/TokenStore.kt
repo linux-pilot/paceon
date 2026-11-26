@@ -100,11 +100,16 @@ class TokenStore @Inject constructor(@param:ApplicationContext private val conte
     /** The account signed in before the last [clear], e.g. one whose session the server revoked. */
     suspend fun previousUserId(): String? = loaded().previousUserId
 
+    override suspend fun currentSession(): Session? = loaded().session
+
     internal val authTokens: AuthTokens = object : AuthTokens {
         override val baseUrl: HttpUrl? get() = loadedBlocking().serverUrl?.let(::parseServerUrl)
         override val accessToken: String? get() = loadedBlocking().accessToken
         override val refreshToken: String? get() = loadedBlocking().refreshToken
-        override fun onRefreshed(pair: TokenPair) = runBlocking { saveTokens(pair) }
+        // A refresh that finishes after sign-out must not store tokens again.
+        override fun onRefreshed(pair: TokenPair) = runBlocking {
+            update { if (it.refreshToken == null) it else it.copy(accessToken = pair.accessToken, refreshToken = pair.refreshToken) }
+        }
         override fun onRefreshRejected() = runBlocking { clear() }
     }
 
@@ -140,7 +145,10 @@ class TokenStore @Inject constructor(@param:ApplicationContext private val conte
             null to null
         }
         val session = prefs.session().takeIf { tokens.second != null }
-        return State(prefs[serverUrlKey], tokens.first, tokens.second, session, prefs[previousUserIdKey])
+        // Tokens lost (Keystore reset, device transfer): remember who was signed in, so signing in as
+        // someone else still resets this account's sync state.
+        val previousUserId = prefs[previousUserIdKey] ?: prefs[userIdKey].takeIf { session == null }
+        return State(prefs[serverUrlKey], tokens.first, tokens.second, session, previousUserId)
     }
 
     private fun Preferences.session(): Session? {

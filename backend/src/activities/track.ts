@@ -1,8 +1,10 @@
-import type { ActivityDto, TrackPointDto } from '../dto.js';
+import { type ActivityDto, MAX_INT, MAX_TIME, type TrackPointDto } from '../dto.js';
 import { escapeHtml } from '../auth/pages.js';
 
 const POINT_KEYS: Record<string, true> = { time: true, lat: true, lon: true, alt: true, hAccuracy: true, vAccuracy: true, speed: true, segment: true };
-const OPTIONAL = ['alt', 'hAccuracy', 'vAccuracy', 'speed'] as const;
+/** Stored as Postgres `real`. */
+const REALS = ['hAccuracy', 'vAccuracy', 'speed'] as const;
+const MAX_REAL = 3.4e38;
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 /** Validates an uploaded track like an import; returns the first problem or null. */
@@ -12,13 +14,17 @@ export function checkTrack(points: unknown[]): string | null {
     const p = points[i] as Record<string, unknown>;
     if (typeof p !== 'object' || p === null || Array.isArray(p)) return `points[${i}] must be an object`;
     for (const key in p) if (!Object.hasOwn(POINT_KEYS, key)) return `points[${i}].${key} should not exist`;
-    if (!Number.isSafeInteger(p.time) || (p.time as number) < 0) return `points[${i}].time must be epoch milliseconds`;
+    if (!Number.isInteger(p.time) || (p.time as number) < 0 || (p.time as number) > MAX_TIME) return `points[${i}].time must be epoch milliseconds`;
     if ((p.time as number) < previous) return `points[${i}].time goes backwards`;
     previous = p.time as number;
     if (!finite(p.lat) || p.lat < -90 || p.lat > 90) return `points[${i}].lat must be between -90 and 90`;
     if (!finite(p.lon) || p.lon < -180 || p.lon > 180) return `points[${i}].lon must be between -180 and 180`;
-    for (const key of OPTIONAL) if (p[key] != null && !finite(p[key])) return `points[${i}].${key} must be a number`;
-    if (!Number.isInteger(p.segment) || (p.segment as number) < 0) return `points[${i}].segment must be a non-negative integer`;
+    if (p.alt != null && !finite(p.alt)) return `points[${i}].alt must be a number`;
+    for (const key of REALS) {
+      const v = p[key];
+      if (v != null && (!finite(v) || v < 0 || v > MAX_REAL)) return `points[${i}].${key} must be a number between 0 and ${MAX_REAL}`;
+    }
+    if (!Number.isInteger(p.segment) || (p.segment as number) < 0 || (p.segment as number) > MAX_INT) return `points[${i}].segment must be an integer between 0 and ${MAX_INT}`;
   }
   return null;
 }

@@ -1,5 +1,6 @@
 // Runs against a real PostgreSQL + PostGIS (DATABASE_URL), e.g. `docker compose up -d db`.
 import { randomUUID } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
@@ -84,7 +85,7 @@ function activity(over: Record<string, unknown> = {}) {
 const line = (lon = 13) =>
   Array.from({ length: 30 }, (_, i) => ({ time: 1_700_000_000_000 + i * 1000, lat: 52 + i * 0.001, lon, alt: 30, hAccuracy: 4, vAccuracy: 6, speed: 3.5, segment: 0 }));
 
-const put = (account: Account, body: { activity: { id: string } } & Record<string, unknown>) =>
+const put = (account: Account, body: { activity: { id: string } & Record<string, unknown> } & Record<string, unknown>) =>
   api().put(`/api/v1/activities/${body.activity.id}`).set(bearer(account.token)).send(body);
 
 describe('auth', () => {
@@ -261,6 +262,31 @@ describe('activity sync', () => {
     await fail({ activity: bad, points: [{ ...line()[0], lat: 91 }] });
     await fail({ activity: bad, points: [line()[1], line()[0]] });
     await fail({ activity: bad, points: [{ ...line()[0], secret: true }] });
+    // Out of range for Date, Postgres integer or real.
+    await fail({ activity: { ...bad, startTime: 8.64e15 + 1 } });
+    await fail({ activity: { ...bad, updatedAt: Number.MAX_SAFE_INTEGER } });
+    await fail({ activity: { ...bad, movingTimeS: 2 ** 60 } });
+    await fail({ activity: { ...bad, gymSets: [{ setIndex: 0, exercise: 'Row', reps: 2 ** 31 }] } });
+    await fail({ activity: bad, baseVersion: 2 ** 31 });
+    await fail({ activity: bad, points: [{ ...line()[0], time: 8.64e15 + 1 }] });
+    await fail({ activity: bad, points: [{ ...line()[0], segment: 2 ** 31 }] });
+    await fail({ activity: bad, points: [{ ...line()[0], hAccuracy: -1 }] });
+    await fail({ activity: bad, points: [{ ...line()[0], speed: 1e39 }] });
+    await api().get(`/api/v1/users/${owner.id}/activities`).query({ cursor: Buffer.from(JSON.stringify([1, 'x'.repeat(36)])).toString('base64url') }).set(bearer(owner.token)).expect(400);
+  });
+
+  it('parses large uploads only for authenticated PUTs and never inflates them', async () => {
+    const run = activity();
+    const points = Array.from({ length: 3000 }, (_, i) => ({ time: 1_700_000_000_000 + i * 1000, lat: 52 + i * 1e-5, lon: 13, alt: 30, hAccuracy: 4, vAccuracy: 6, speed: 3.5, segment: 0 }));
+    const body = JSON.stringify({ activity: run, points });
+    expect(body.length).toBeGreaterThan(200_000);
+    const path = `/api/v1/activities/${run.id}`;
+    // Without a valid token the 100 kB parser rejects the body before reading it in full.
+    await api().put(path).set('Content-Type', 'application/json').send(body).expect(413);
+    await api().put(path).set('Authorization', 'Bearer not-a-jwt').set('Content-Type', 'application/json').send(body).expect(413);
+    await api().put(path).set(bearer(owner.token)).set('Content-Type', 'application/json').set('Content-Encoding', 'gzip').send(gzipSync(body)).expect(415);
+    await api().put(path).set(bearer(owner.token)).set('Content-Type', 'application/json').send(body).expect(200);
+    expect((await api().get(`${path}/track`).set(bearer(owner.token)).expect(200)).body).toHaveLength(3000);
   });
 
   it('pages the change feed with an opaque cursor', async () => {

@@ -3,6 +3,7 @@ export function config() {
   const env = process.env;
   const jwtSecret = required('JWT_SECRET');
   if (jwtSecret.length < 32) throw new Error('JWT_SECRET must be at least 32 characters');
+  if (jwtSecret.includes('change-me')) throw new Error('JWT_SECRET still holds the .env.example placeholder; generate one with `openssl rand -base64 48`');
   return {
     port: Number(env.PORT ?? 3000),
     databaseUrl: required('DATABASE_URL'),

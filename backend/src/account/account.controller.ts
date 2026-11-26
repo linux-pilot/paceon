@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post, Put, Query, Res, StreamableFile, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiProduces, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { ActivitiesService } from '../activities/activities.service.js';
 import { AuthGuard, parseLimit, UserId, UuidParam } from '../common.js';
@@ -37,7 +38,9 @@ export class MeController {
     return this.account.deletePhoto(userId);
   }
 
+  /** Throttled like /auth/*: it checks a password with argon2. */
   @Delete()
+  @UseGuards(ThrottlerGuard)
   @HttpCode(204)
   deleteAccount(@UserId() userId: string, @Body() body: PasswordRequest): Promise<void> {
     return this.account.deleteAccount(userId, body.password);

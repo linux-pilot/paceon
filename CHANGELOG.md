@@ -21,6 +21,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Tokens are stored encrypted with a Keystore AES-GCM key; access tokens refresh automatically.
 - Android 17 local network permission is requested before signing in to a server on the LAN.
 
+### Fixed (Phase 5 audit)
+- Backend: only authenticated activity uploads get the 50 MB, uncompressed body parser (an anonymous
+  gzip body could exhaust memory); `TRUST_PROXY=1` by default behind the required reverse proxy;
+  upper bounds on times and numbers (an out-of-range time broke data export); the placeholder JWT
+  secret is refused; account deletion is rate limited; refresh-token rotation and revocation are
+  serialized per token family.
+- Android sync: deleted activities no longer come back (every deletion is queued, also across
+  sign-out); one rejected activity no longer blocks all later syncs; a cold-started background sync
+  waits for the stored session; "Sync now" replaces a run waiting in backoff; a late token refresh
+  after sign-out is discarded; sign-out completes even when its screen closes; the account-switch
+  reset still works after the Keystore key is lost.
+
 ### Added (Phase 4 — completion)
 - Training calendar (Activities → calendar icon): month and week views, activities and planned
   workouts per day, training volume and "planned done" for the visible range.

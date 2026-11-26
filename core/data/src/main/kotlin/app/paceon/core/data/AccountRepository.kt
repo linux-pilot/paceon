@@ -132,8 +132,8 @@ class AccountRepository @Inject constructor(
 
     suspend fun requestPasswordReset(email: String) = call { api.requestPasswordReset(EmailRequest(email.trim())) }
 
-    /** Signs out even offline; the server session is revoked when reachable. */
-    suspend fun logout() {
+    /** Signs out even offline; the server session is revoked when reachable. Survives leaving the screen. */
+    suspend fun logout() = withContext(NonCancellable) {
         tokenStore.refreshToken()?.let { refreshToken ->
             withTimeoutOrNull(LOGOUT_TIMEOUT_MS) {
                 try {

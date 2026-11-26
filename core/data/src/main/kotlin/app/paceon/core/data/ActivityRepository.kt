@@ -95,13 +95,15 @@ class ActivityRepository @Inject constructor(
     suspend fun deletePlannedWorkout(id: String) = plannedWorkoutDao.deleteById(id)
 
     suspend fun delete(id: String) {
+        // Always queued: the activity may exist on the server even if this device never saw a version
+        // (deleted while signed out, or during its first upload). A 404 later just clears the entry.
         val activity = db.withTransaction {
             activityDao.getById(id)?.also {
-                if (it.remoteVersion != null) pendingDeletionDao.insert(PendingDeletionEntity(id))
+                pendingDeletionDao.insert(PendingDeletionEntity(id))
                 activityDao.deleteById(id)
             }
         }
-        if (activity?.remoteVersion != null) sync.requestSync()
+        if (activity != null) sync.requestSync()
         activity?.originalFile?.let { withContext(Dispatchers.IO) { File(context.filesDir, it).delete() } }
     }
 

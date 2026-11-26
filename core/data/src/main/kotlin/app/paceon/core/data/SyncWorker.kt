@@ -21,7 +21,7 @@ class SyncWorker @AssistedInject constructor(
     private val sessions: SessionProvider,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        if (sessions.session.value == null) return Result.success()
+        if (sessions.currentSession() == null) return Result.success()
         return try {
             engine.sync()
             store.recordSuccess(System.currentTimeMillis())

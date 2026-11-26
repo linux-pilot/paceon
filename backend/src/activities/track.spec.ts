@@ -18,6 +18,11 @@ describe('checkTrack', () => {
     expect(checkTrack([point(1, { speed: 'fast' })])).toMatch(/speed/);
     expect(checkTrack([point(1, { segment: -1 })])).toMatch(/segment/);
     expect(checkTrack([null])).toMatch(/object/);
+    expect(checkTrack([point(8.64e15 + 1)])).toMatch(/time/);
+    expect(checkTrack([point(1, { segment: 2 ** 31 })])).toMatch(/segment/);
+    expect(checkTrack([point(1, { hAccuracy: -1 })])).toMatch(/hAccuracy/);
+    expect(checkTrack([point(1, { vAccuracy: 1e39 })])).toMatch(/vAccuracy/);
+    expect(checkTrack([point(8.64e15, { segment: 2 ** 31 - 1, speed: 3.4e38 })])).toBeNull();
   });
 });
 

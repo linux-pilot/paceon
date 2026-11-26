@@ -76,10 +76,11 @@ internal class WorkSyncManager @Inject constructor(
 
     override fun requestSync() {
         if (sessions.session.value == null) return
-        // Append: a change made while a run is in progress gets a run of its own afterwards.
+        // Replace, not append: a request must not wait behind a run sitting in exponential backoff.
+        // A replaced run stops safely (one transaction per activity, cursor saved per page).
         workManager.enqueueUniqueWork(
             SYNC_NOW,
-            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<SyncWorker>()
                 .setConstraints(constraints)
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)

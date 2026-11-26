@@ -50,6 +50,17 @@ export function parseLimit(raw: string | undefined, fallback: number, max: numbe
   return n;
 }
 
+/** The user id of a valid `Bearer` access token, else null. Shared by `AuthGuard` and the upload body parser. */
+export function bearerSubject(jwt: JwtService, authorization: string | undefined): string | null {
+  const [scheme, token] = (authorization ?? '').split(' ');
+  if (scheme !== 'Bearer' || !token) return null;
+  try {
+    return jwt.verify<{ sub: string }>(token).sub ?? null;
+  } catch {
+    return null;
+  }
+}
+
 @Injectable()
 export class AuthGuard implements CanActivate {
   constructor(
@@ -59,14 +70,8 @@ export class AuthGuard implements CanActivate {
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest<{ headers: Record<string, string | undefined>; userId?: string }>();
-    const [scheme, token] = (req.headers.authorization ?? '').split(' ');
-    if (scheme !== 'Bearer' || !token) throw new UnauthorizedException();
-    let sub: string;
-    try {
-      sub = (await this.jwt.verifyAsync<{ sub: string }>(token)).sub;
-    } catch {
-      throw new UnauthorizedException();
-    }
+    const sub = bearerSubject(this.jwt, req.headers.authorization);
+    if (!sub) throw new UnauthorizedException();
     // Access tokens outlive a deleted account by up to 15 min.
     const rows: unknown[] = await this.ds.query('SELECT 1 FROM users WHERE id = $1', [sub]);
     if (!rows.length) throw new UnauthorizedException();

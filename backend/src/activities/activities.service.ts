@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { isUUID } from 'class-validator';
 import { DataSource, EntityManager, In } from 'typeorm';
 import { apiError, notFound } from '../common.js';
 import { ActivityDto, ActivityPage, ChangesPage, PutActivityRequest, RemoteActivity, SyncResult, TrackPointDto } from '../dto.js';
@@ -228,7 +229,7 @@ function decodeSeq(cursor: string): number {
 function decodeListCursor(cursor: string): [number, string] {
   try {
     const [startTime, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString()) as unknown[];
-    if (Number.isSafeInteger(startTime) && typeof id === 'string' && /^[0-9a-f-]{36}$/i.test(id)) return [startTime as number, id];
+    if (Number.isSafeInteger(startTime) && typeof id === 'string' && isUUID(id)) return [startTime as number, id];
   } catch {
     // fall through
   }

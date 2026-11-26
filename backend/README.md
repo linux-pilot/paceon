@@ -33,10 +33,10 @@ start. Data lives in the named volume `paceon_db-data`. Update with `git pull &&
 |---|---|---|
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | yes (Compose) | Database credentials; Compose builds the API's `DATABASE_URL` from them. Use URL-safe characters. |
 | `DATABASE_URL` | yes (outside Compose) | `postgres://user:password@host:5432/db`, used by `npm start` and the e2e tests. |
-| `JWT_SECRET` | yes | Signs access tokens (HS256). At least 32 characters: `openssl rand -base64 48`. Changing it signs everyone out of their access tokens (refresh tokens stay valid). |
+| `JWT_SECRET` | yes | Signs access tokens (HS256). At least 32 characters: `openssl rand -base64 48`; the server refuses to start with the `.env.example` placeholder. Changing it signs everyone out of their access tokens (refresh tokens stay valid). |
 | `PUBLIC_BASE_URL` | yes | Public origin, e.g. `https://paceon.example.org`. Verification and reset links point here. |
 | `PORT` | no | Listen port, default 3000 (fixed to 3000 inside Compose). |
-| `TRUST_PROXY` | no | Express `trust proxy`: `false` (default), `true`, a hop count such as `1`, or addresses/subnets. Set it behind a reverse proxy so rate limiting sees client IPs; never trust more hops than you have. |
+| `TRUST_PROXY` | no | Express `trust proxy`: `false`, `true`, a hop count, or addresses/subnets. `.env.example` sets `1`: Compose publishes the API on 127.0.0.1 only, so exactly one reverse proxy sits in front, and the rate limiter must read the client IP from its `X-Forwarded-For`. With `false` every client shares the proxy's address and therefore one rate-limit counter, so a single client could lock everyone out of login and refresh. Use `false` (the default when unset) only when clients connect to the API directly; never trust more hops than you have, or clients can spoof their IP. |
 | `SMTP_HOST` | no | SMTP server. Empty: mails are written to the log (`docker compose logs api`) instead of being sent, which is handy for a private instance. |
 | `SMTP_PORT`, `SMTP_SECURE` | no | Default `587` and `false` (STARTTLS when offered). Use `465` with `SMTP_SECURE=true` for implicit TLS. |
 | `SMTP_USER`, `SMTP_PASSWORD` | no | SMTP authentication; omitted when `SMTP_USER` is empty. |
@@ -46,8 +46,9 @@ start. Data lives in the named volume `paceon_db-data`. Update with `git pull &&
 ### Behind an HTTPS reverse proxy
 
 Both containers publish their ports on `127.0.0.1` only. Terminate TLS in a reverse proxy on the
-host and forward to `127.0.0.1:3000`; set `TRUST_PROXY=1` and `PUBLIC_BASE_URL` to the HTTPS
-origin. Allow request bodies of at least 50 MB (activity uploads with long tracks). Caddy:
+host and forward to `127.0.0.1:3000`; keep `TRUST_PROXY=1` (one proxy hop) and set `PUBLIC_BASE_URL` to the HTTPS
+origin. Allow request bodies of at least 50 MB (activity uploads with long tracks; the API accepts
+them only from authenticated `PUT /api/v1/activities/{id}` requests and never decompresses them). Caddy:
 
 ```caddyfile
 paceon.example.org {
@@ -120,7 +121,9 @@ registered in `src/app.module.ts`. `synchronize` is never used.
   random 256-bit values stored as SHA-256 hashes with a family id, valid 30 days and rotated on
   every use; presenting a rotated token again revokes the whole family. Verification (24 h) and
   reset (1 h) tokens are random, stored hashed and single use; a reset revokes every session.
-  `/auth/*` is limited to 10 requests per minute per IP and route.
+  `/auth/*` and `DELETE /me` (password check) are limited to 10 requests per minute per IP and route.
+  Refresh-token rotation and revocation hold a per-family advisory lock, so a logout, reuse
+  detection or password reset never misses a token issued concurrently.
 - **Sync**: clients choose activity ids. Every change takes the next value of the global
   `activity_change_seq`; the change feed cursor encodes that position. Writes of one user are
   serialized with an advisory lock so sequence order equals commit order. Deleted activities keep a

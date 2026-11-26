@@ -97,10 +97,15 @@ export class PublicUserDto {
   restricted: boolean;
 }
 
+/** Largest epoch ms a JavaScript `Date` represents. */
+export const MAX_TIME = 8.64e15;
+/** Postgres `integer`. */
+export const MAX_INT = 2_147_483_647;
+
 export class GymSetDto {
-  @IsInt() @Min(0) setIndex: number;
+  @IsInt() @Min(0) @Max(MAX_INT) setIndex: number;
   @IsString() @MaxLength(200) exercise: string;
-  @IsInt() @Min(0) reps: number;
+  @IsInt() @Min(0) @Max(MAX_INT) reps: number;
   @IsOptional() @IsNumber() @Min(0) weightKg?: number | null;
 }
 
@@ -109,18 +114,18 @@ export class ActivityDto {
   @IsEnum(ActivityType) @ApiProperty({ enum: ActivityType }) type: ActivityType;
   @IsString() @MaxLength(1000) title: string;
   @IsString() @MaxLength(50000) description: string;
-  @IsInt() @Min(0) startTime: number;
+  @IsInt() @Min(0) @Max(MAX_TIME) startTime: number;
   @IsString() @MaxLength(64) zoneId: string;
   @IsOptional() @IsNumber() @Min(0) distanceM?: number | null;
-  @IsInt() @Min(0) movingTimeS: number;
-  @IsInt() @Min(0) elapsedTimeS: number;
+  @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) movingTimeS: number;
+  @IsInt() @Min(0) @Max(Number.MAX_SAFE_INTEGER) elapsedTimeS: number;
   @IsOptional() @IsNumber() @Min(0) elevGainM?: number | null;
   @IsOptional() @IsNumber() @Min(0) elevLossM?: number | null;
   @IsOptional() @IsNumber() @Min(0) maxSpeedMps?: number | null;
   @IsEnum(Visibility) @ApiProperty({ enum: Visibility }) visibility: Visibility;
   @IsEnum(ActivitySource) @ApiProperty({ enum: ActivitySource }) source: ActivitySource;
   @IsOptional() @IsArray() @ArrayMaxSize(1000) @ValidateNested({ each: true }) @Type(() => GymSetDto) gymSets?: GymSetDto[] | null;
-  @IsInt() @Min(0) updatedAt: number;
+  @IsInt() @Min(0) @Max(MAX_TIME) updatedAt: number;
 }
 
 export class TrackPointDto {
@@ -138,7 +143,7 @@ export const MAX_POINTS = 500_000;
 
 export class PutActivityRequest {
   @ValidateNested() @Type(() => ActivityDto) activity: ActivityDto;
-  @IsOptional() @IsInt() @Min(1) baseVersion?: number | null;
+  @IsOptional() @IsInt() @Min(1) @Max(MAX_INT) baseVersion?: number | null;
   /** Checked by `checkTrack` (class-validator is too slow for 500 000 nested objects). */
   @IsOptional() @IsArray() @ArrayMaxSize(MAX_POINTS) @ApiProperty({ type: [TrackPointDto], required: false })
   points?: TrackPointDto[] | null;

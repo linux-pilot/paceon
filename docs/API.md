@@ -14,7 +14,7 @@ Codes: `EMAIL_TAKEN`, `USERNAME_TAKEN`, `INVALID_CREDENTIALS`, `EMAIL_NOT_VERIFI
 
 Email + password (argon2id). Access token: JWT, 15 min. Refresh token: opaque random 256 bit,
 stored hashed, rotated on every use; reusing a rotated token revokes the whole session (token
-family). Auth endpoints are rate limited (10 requests/min/IP). Everything except `/auth/*` needs
+family). Auth endpoints and `DELETE /me` are rate limited (10 requests/min/IP, 429). Everything except `/auth/*` needs
 `Authorization: Bearer <accessToken>`.
 
 | Method | Path | Body | Result |
@@ -89,7 +89,10 @@ RemoteActivity  = {id, version, deleted, hasTrack, activity: ActivityDto?}   (ac
 
 PUT rules:
 - Unknown id → created with version 1. `points` are stored when given (validated like an import:
-  coordinates in range, times present and not backwards, ≤ 500 000 points; request body ≤ 50 MB).
+  coordinates in range, times present and not backwards, ≤ 500 000 points; request body ≤ 50 MB,
+  uncompressed, accepted only with a valid access token — other requests are limited to 100 kB).
+  Times (`startTime`, `updatedAt`, point `time`) are ≤ 8.64e15; `setIndex`, `reps`, `segment` ≤ 2³¹−1;
+  `hAccuracy`, `vAccuracy`, `speed` are finite, 0–3.4e38; out-of-range values → 400 `VALIDATION_FAILED`.
 - Known id of the caller and `baseVersion == version` → metadata and gym sets replaced, version + 1.
   A stored track is immutable: `points` are ignored once a track exists, stored if none yet.
 - Known id and `baseVersion` missing or different → 409 `VERSION_CONFLICT` with
@@ -114,12 +117,14 @@ PUBLIC profile, PRIVATE default activity visibility and `hideStartFinishM` 200.
 - Push: dirty activities are PUT with `baseVersion = remote_version`, with points only when
   `remote_version` is null. On 200 the row stores `remote_version = version` and becomes
   `dirty = 0` only if `updated_at` is unchanged since it was read (an edit made meanwhile stays
-  dirty and is pushed against the new version). Pending
-  deletions are DELETEd (204 or 404 clears them).
+  dirty and is pushed against the new version). Every local deletion is queued, even of an
+  activity this device never uploaded (it may exist remotely); pending deletions are DELETEd and
+  204 or 404 clears them. A PUT answered 400 or 404 (invalid, or owned by another account) leaves
+  that activity dirty and the run continues with the next one.
 - Pull: changes after the stored cursor; deleted → removed locally; unknown → inserted clean, its
   track fetched and best efforts computed; known and clean → metadata updated; known and dirty →
   kept (the next push resolves it by `updatedAt`). The cursor is saved after every page.
 - Sync runs in WorkManager (network required): after login, after local changes, on app start,
   every 6 h, and on "Sync now". Only while signed in.
-- Logout keeps local activities; they become `dirty = 1, remote_version = null`, the cursor and
-  pending deletions are cleared.
+- Logout keeps local activities; they become `dirty = 1, remote_version = null` and the cursor is
+  cleared. Pending deletions stay, so nothing deleted on this device comes back.

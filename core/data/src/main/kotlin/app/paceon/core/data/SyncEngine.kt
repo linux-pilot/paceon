@@ -1,6 +1,7 @@
 package app.paceon.core.data
 
 import android.content.Context
+import android.util.Log
 import androidx.room.withTransaction
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.GymSetEntity
@@ -26,6 +27,7 @@ import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
+private const val TAG = "SyncEngine"
 private val errorJson = Json { ignoreUnknownKeys = true }
 
 /**
@@ -63,12 +65,12 @@ class SyncEngine @Inject constructor(
         pull()
     }
 
-    /** Local activities stay; they are uploaded again to whichever account signs in next. */
+    /**
+     * Local activities stay; they are uploaded again to whichever account signs in next. Pending
+     * deletions stay too, so nothing deleted here comes back; foreign ids answer 404 and clear.
+     */
     suspend fun resetAfterLogout() = lock.withLock {
-        db.withTransaction {
-            activityDao.resetSyncState()
-            pendingDeletionDao.deleteAll()
-        }
+        activityDao.resetSyncState()
         store.clear()
     }
 
@@ -93,6 +95,12 @@ class SyncEngine @Inject constructor(
                     }
                     // Ours is newer. Another conflict fails the run; the next run resolves it again.
                     api.putActivity(id, PutActivityRequest(dto, server.version, points))
+                }
+                // Rejected for good (validation, or the id belongs to another account): it stays
+                // dirty, and the rest of the run must not be blocked by it.
+                400, 404 -> {
+                    Log.w(TAG, "Server rejected activity $id (${e.code()})", e)
+                    return
                 }
                 else -> throw e
             }

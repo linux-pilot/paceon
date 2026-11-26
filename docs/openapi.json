@@ -1075,7 +1075,8 @@
         "properties": {
           "setIndex": {
             "type": "number",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 2147483647
           },
           "exercise": {
             "type": "string",
@@ -1083,7 +1084,8 @@
           },
           "reps": {
             "type": "number",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 2147483647
           },
           "weightKg": {
             "type": "number",
@@ -1144,7 +1146,8 @@
           },
           "startTime": {
             "type": "number",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 8640000000000000
           },
           "zoneId": {
             "type": "string",
@@ -1157,11 +1160,13 @@
           },
           "movingTimeS": {
             "type": "number",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 9007199254740991
           },
           "elapsedTimeS": {
             "type": "number",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 9007199254740991
           },
           "elevGainM": {
             "type": "number",
@@ -1188,7 +1193,8 @@
           },
           "updatedAt": {
             "type": "number",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 8640000000000000
           }
         },
         "required": [
@@ -1280,7 +1286,8 @@
           "baseVersion": {
             "type": "number",
             "nullable": true,
-            "minimum": 1
+            "minimum": 1,
+            "maximum": 2147483647
           }
         },
         "required": [

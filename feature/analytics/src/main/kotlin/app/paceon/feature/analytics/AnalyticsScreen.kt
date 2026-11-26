@@ -36,6 +36,8 @@ import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.BestEffortEntity
 import app.paceon.core.designsystem.BarChart
 import app.paceon.core.designsystem.EmptyState
+import app.paceon.core.designsystem.StatItem
+import app.paceon.core.designsystem.StatRow
 import app.paceon.core.designsystem.labelRes
 import app.paceon.core.model.ActivityType
 import app.paceon.core.model.Metric
@@ -136,7 +138,8 @@ private fun AnalyticsContent(
             BucketStats(bucket.totals, type)
         }
 
-        RecordsSection(records, onOpenActivity)
+        // Every record needs a distance; a gym workout can never set one.
+        if (Metric.DISTANCE in type.metrics) RecordsSection(records, onOpenActivity)
     }
 }
 

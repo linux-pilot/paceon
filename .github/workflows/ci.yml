@@ -20,6 +20,11 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
       - run: ./gradlew lint testDebugUnitTest assembleDebug
+      # The build exports Room schemas; one missing from git breaks the migration tests later.
+      - name: Room schemas committed
+        run: |
+          changes=$(git status --porcelain core/database/schemas)
+          if [ -n "$changes" ]; then echo "::error::Commit the exported Room schema: $changes"; exit 1; fi
       - if: failure()
         uses: actions/upload-artifact@v7
         with:

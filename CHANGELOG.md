@@ -27,6 +27,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Track points from a failed database write can no longer leak into the next recording.
 - When Android refuses to restart recording in the background, a notification says so.
 - Cleartext HTTP is disabled app-wide (map tiles on Android 8 included).
+- Analytics no longer offers personal records for gym workouts, which can never set one.
+- CI fails when an exported Room schema is not committed (it broke the database tests once).
 
 ### Added (Phase 3 — GPS recording)
 - GPS recording (run, ride, walk, hike) with the platform `LocationManager`: start, pause,

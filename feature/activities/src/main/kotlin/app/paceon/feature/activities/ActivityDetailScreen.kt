@@ -3,15 +3,12 @@ package app.paceon.feature.activities
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -54,6 +51,8 @@ import app.paceon.core.data.ActivityRepository
 import app.paceon.core.data.SettingsRepository
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.GymSetEntity
+import app.paceon.core.designsystem.StatItem
+import app.paceon.core.designsystem.StatRow
 import app.paceon.core.designsystem.labelRes
 import app.paceon.core.model.ActivitySource
 import app.paceon.core.model.Metric
@@ -229,23 +228,8 @@ private fun Stats(a: ActivityEntity) {
             a.elevLossM?.let { add(R.string.stat_elev_loss to formatElevation(it)) }
         }
     }
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        stats.forEach { (label, value) -> Stat(label, value) }
-    }
-}
-
-@Composable
-private fun Stat(@StringRes label: Int, value: String) {
-    Column(Modifier.widthIn(min = 96.dp).semantics(mergeDescendants = true) {}) {
-        Text(value, style = MaterialTheme.typography.titleLarge)
-        Text(
-            stringResource(label),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    StatRow {
+        stats.forEach { (label, value) -> StatItem(label, value) }
     }
 }
 

@@ -3,11 +3,9 @@ package app.paceon.feature.analytics
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,6 +29,8 @@ import app.paceon.core.common.formatPace
 import app.paceon.core.common.formatSpeed
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.designsystem.EmptyState
+import app.paceon.core.designsystem.StatItem
+import app.paceon.core.designsystem.StatRow
 import app.paceon.core.designsystem.labelRes
 import app.paceon.core.model.ActivityType
 import app.paceon.core.model.Metric
@@ -120,20 +120,5 @@ internal fun Section(@StringRes title: Int, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
         content()
-    }
-}
-
-@Composable
-internal fun StatRow(content: @Composable () -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        content()
-    }
-}
-
-@Composable
-internal fun StatItem(@StringRes label: Int, value: String) {
-    Column(Modifier.widthIn(min = 88.dp).semantics(mergeDescendants = true) {}) {
-        Text(value, style = MaterialTheme.typography.titleLarge)
-        Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -64,13 +64,18 @@ export const RAW_TRACK_SQL = `
  * Every circle's centre is moved by its secret `privacy_azimuth`/`privacy_offset` (migration 1766…): a circle
  * centred on the real spot would give it away, since the first visible points lie on its edge. The radius grows
  * by the same shift, so the circle the user chose always lies inside the cut.
+ * The start/finish shift is `privacy_offset` × START_FINISH_SHIFT_BASE_M, not × the chosen radius: a shift that
+ * scaled with the radius would slide the centre along a line through the real spot when the user changes the
+ * setting, and the two centres seen before and after would pinpoint it. (A zone's radius never changes: a new
+ * radius is a new zone with its own secret.) The base equals the default radius, so its cut is unchanged.
  * The zone centres are MATERIALIZED: computed once per request, not once per track point.
  */
+const START_FINISH_SHIFT_BASE_M = 200;
 export const FILTERED_TRACK_SQL = `
   WITH ends AS (
-    SELECT ST_Project((SELECT geog FROM track_points WHERE activity_id = $1 ORDER BY seq LIMIT 1), u.privacy_offset * $2::int, u.privacy_azimuth) AS first,
-           ST_Project((SELECT geog FROM track_points WHERE activity_id = $1 ORDER BY seq DESC LIMIT 1), u.privacy_offset * $2::int, u.privacy_azimuth) AS last,
-           $2::int * (1 + u.privacy_offset) AS radius
+    SELECT ST_Project((SELECT geog FROM track_points WHERE activity_id = $1 ORDER BY seq LIMIT 1), u.privacy_offset * ${START_FINISH_SHIFT_BASE_M}, u.privacy_azimuth) AS first,
+           ST_Project((SELECT geog FROM track_points WHERE activity_id = $1 ORDER BY seq DESC LIMIT 1), u.privacy_offset * ${START_FINISH_SHIFT_BASE_M}, u.privacy_azimuth) AS last,
+           $2::int + u.privacy_offset * ${START_FINISH_SHIFT_BASE_M} AS radius
     FROM users u WHERE u.id = $3
   ), zones AS MATERIALIZED (
     SELECT ST_Project(ST_SetSRID(ST_MakePoint(z.lon, z.lat), 4326)::geography, z.privacy_offset * z.radius_m, z.privacy_azimuth) AS centre,

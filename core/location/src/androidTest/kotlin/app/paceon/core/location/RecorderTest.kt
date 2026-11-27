@@ -15,6 +15,7 @@ import app.paceon.core.model.ActivityType
 import app.paceon.core.model.RecordingStatus
 import app.paceon.core.model.TrackPoint
 import app.paceon.core.model.Visibility
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -116,6 +117,62 @@ class RecorderTest {
         events.subscriptionCount.first { it > 0 }
         assertEquals(RecordingStatus.RECORDING, db.recordingSessionDao().get()?.status)
         recorder.finish(save = false)
+    }
+
+    @Test
+    fun lateFinishTap_elapsedTimeEndsAtLastFix() = runBlocking {
+        val events = MutableSharedFlow<LocationEvent>(extraBufferCapacity = 64)
+        val location = object : LocationSource(context) {
+            override fun updates(intervalMs: Long): Flow<LocationEvent> = events
+        }
+        val recorder = Recorder(context, db, location, SettingsRepository(context), FakeSync())
+        recorder.state.first { it == RecordingState.Idle }
+        recorder.serviceRunning = true // the test app is not a Hilt app, so RecordingService could not get its Recorder
+
+        recorder.start(ActivityType.RUN, "Run")
+        val id = (recorder.state.first { it is RecordingState.Active } as RecordingState.Active).activityId
+        val t0 = System.currentTimeMillis()
+        events.subscriptionCount.first { it > 0 }
+        // 3 fixes 3.5 m and 0.5 s apart: one second of running, then standing still (no more points).
+        val fixes = List(3) { i -> fix(i * 3.5, t0 + i * 500L) }
+        fixes.forEach { events.emit(LocationEvent.Fix(it)) }
+        recorder.state.first { (it as RecordingState.Active).position?.time == fixes.last().time }
+
+        delay(3_000) // Finish tapped well after the last fix, without pausing
+
+        assertEquals(id, recorder.finish(save = true))
+        val saved = db.activityDao().getById(id)!!
+        assertEquals("elapsed time ends at the last fix, not at the Finish tap", 1L, saved.elapsedTimeS)
+        assertEquals(1L, saved.movingTimeS)
+    }
+
+    @Test
+    fun locationSwitchedOff_elapsedTimeKeepsRecordingTime() = runBlocking {
+        val events = MutableSharedFlow<LocationEvent>(extraBufferCapacity = 64)
+        val location = object : LocationSource(context) {
+            override fun updates(intervalMs: Long): Flow<LocationEvent> = events
+        }
+        val recorder = Recorder(context, db, location, SettingsRepository(context), FakeSync())
+        recorder.state.first { it == RecordingState.Idle }
+        recorder.serviceRunning = true // the test app is not a Hilt app, so RecordingService could not get its Recorder
+
+        recorder.start(ActivityType.RUN, "Run")
+        val id = (recorder.state.first { it is RecordingState.Active } as RecordingState.Active).activityId
+        val t0 = System.currentTimeMillis()
+        events.subscriptionCount.first { it > 0 }
+        val fixes = List(3) { i -> fix(i * 3.5, t0 + i * 500L) }
+        fixes.forEach { events.emit(LocationEvent.Fix(it)) }
+        recorder.state.first { (it as RecordingState.Active).position?.time == fixes.last().time }
+        // Location switched off mid-run; the user keeps going, the timer keeps running.
+        events.emit(LocationEvent.ProviderDisabled)
+        recorder.state.first { (it as RecordingState.Active).gps == GpsStatus.DISABLED }
+
+        delay(3_000)
+
+        assertEquals(id, recorder.finish(save = true))
+        val saved = db.activityDao().getById(id)!!
+        assertTrue("elapsed time keeps the recording time after the last fix", saved.elapsedTimeS >= 3)
+        assertEquals(1L, saved.movingTimeS)
     }
 
     @Test

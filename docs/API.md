@@ -13,9 +13,12 @@ Codes: `USERNAME_TAKEN`, `REGISTRATION_CLOSED`, `INVALID_CREDENTIALS`, `EMAIL_NO
 ## Authentication
 
 Email + password (argon2id). Access token: JWT, 15 min. Refresh token: opaque random 256 bit,
-stored hashed, rotated on every use; presenting a rotated token again more than 2 min after its
-rotation revokes the whole session (token family); within 2 min it rotates again (a retry whose
-answer was lost). Auth endpoints and `DELETE /me` are rate limited (10 requests/min/IP, 429). Everything except `/auth/*` needs
+stored hashed, rotated on every use. A rotated token presented again within 2 min of its rotation
+rotates again (a retry whose answer was lost). Later, it rotates again only while no token issued
+after it was ever used (the answer was lost and the phone stayed offline); those unused later tokens
+are revoked. Once a later token was used, it counts as leaked and revokes the whole session (token
+family). So does presenting one of those revoked, never-used later tokens: the client whose answer was
+lost never had it, so the "retry" was someone else holding the old token. Auth endpoints and `DELETE /me` are rate limited (10 requests/min/IP, 429). Everything except `/auth/*` needs
 `Authorization: Bearer <accessToken>`.
 
 | Method | Path | Body | Result |
@@ -70,9 +73,11 @@ a request inside that window answers the same but sends nothing, and the previou
 - Tracks for non-owners are filtered before they leave the API: points within the owner's
   `hideStartFinishM` of the first and of the last point are removed, points inside any of the
   owner's privacy zones are removed (PostGIS `ST_DWithin`), and accuracy/speed fields are dropped.
-  Each of these circles is centred off the real spot by a secret per-user (per-zone) random shift of a
-  quarter to half its radius, so the cut edge does not reveal the spot, and grows by that shift, so the
-  circle the user chose is always fully removed. Owners always get their raw track.
+  Each of these circles is centred off the real spot by a secret random shift, so the cut edge does not
+  reveal the spot, and grows by that shift, so the circle the user chose is always fully removed. A
+  zone's shift is a quarter to half its radius (per zone). The start/finish shift is per user, 50–100 m
+  whatever `hideStartFinishM` is: a shift that scaled with the setting would move the centre along a line
+  through the real spot when it changes. Owners always get their raw track.
 
 ## Activities and synchronization
 

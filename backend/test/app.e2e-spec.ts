@@ -151,11 +151,25 @@ describe('auth', () => {
     expect(second.refreshToken).not.toBe(first.refreshToken);
     // A retry right after the rotation (its answer was lost) rotates again.
     const retried = (await api().post('/api/v1/auth/refresh').send({ refreshToken: first.refreshToken }).expect(200)).body;
-    // After the grace period the rotated token counts as leaked: the family is revoked, including the tokens it issued.
-    await app.get(DataSource).query(`UPDATE refresh_tokens SET used_at = now() - interval '1 hour' WHERE used_at IS NOT NULL AND user_id = (SELECT id FROM users WHERE email = $1)`, [email]);
-    expect((await api().post('/api/v1/auth/refresh').send({ refreshToken: first.refreshToken }).expect(401)).body.code).toBe('INVALID_TOKEN');
-    await api().post('/api/v1/auth/refresh').send({ refreshToken: second.refreshToken }).expect(401);
+    const ageUsedTokens = () =>
+      app.get(DataSource).query(`UPDATE refresh_tokens SET used_at = now() - interval '1 hour' WHERE used_at IS NOT NULL AND user_id = (SELECT id FROM users WHERE email = $1)`, [email]);
+    // After the grace period, while no later token was used, both answers were lost (the phone stayed offline):
+    // it rotates once more and the unused later tokens stop working.
+    await ageUsedTokens();
+    const recovered = (await api().post('/api/v1/auth/refresh').send({ refreshToken: first.refreshToken }).expect(200)).body;
+    // A revoked later token showing up means it reached a client, so that "retry" was a thief with the old token:
+    // the whole family is revoked, including the pair the retry issued.
+    expect((await api().post('/api/v1/auth/refresh').send({ refreshToken: second.refreshToken }).expect(401)).body.code).toBe('INVALID_TOKEN');
+    await api().post('/api/v1/auth/refresh').send({ refreshToken: recovered.refreshToken }).expect(401);
     await api().post('/api/v1/auth/refresh').send({ refreshToken: retried.refreshToken }).expect(401);
+
+    // Once a later token was used, the old one presented after the grace period counts as leaked: the family is revoked.
+    const fresh = (await api().post('/api/v1/auth/login').send({ email, password: PASSWORD }).expect(200)).body;
+    const rotated = (await api().post('/api/v1/auth/refresh').send({ refreshToken: fresh.refreshToken }).expect(200)).body;
+    const latest = (await api().post('/api/v1/auth/refresh').send({ refreshToken: rotated.refreshToken }).expect(200)).body;
+    await ageUsedTokens();
+    expect((await api().post('/api/v1/auth/refresh').send({ refreshToken: fresh.refreshToken }).expect(401)).body.code).toBe('INVALID_TOKEN');
+    await api().post('/api/v1/auth/refresh').send({ refreshToken: latest.refreshToken }).expect(401);
 
     const third = (await api().post('/api/v1/auth/login').send({ email, password: PASSWORD }).expect(200)).body;
     await api().post('/api/v1/auth/logout').send({ refreshToken: third.refreshToken }).expect(204);
@@ -266,6 +280,15 @@ describe('privacy', () => {
     const kept = [...Array(30).keys()].filter((i) => ![0, 1, 26, 27, 28, 29, 14, 15, 16, 17].includes(i));
     expect(filtered.map((p: { lat: number }) => Math.round((p.lat - 52) * 1000))).toEqual(kept);
     for (const p of filtered) expect(Object.keys(p).sort()).toEqual(['alt', 'lat', 'lon', 'segment', 'time']);
+
+    // A larger radius keeps the same centres (still 100 m south), so the centres seen before and after the change
+    // cannot pinpoint the real spot; the cut grows to 600 m. Start: 0–4 (4 is 544 m away, 5 is 655 m). End: 23–29
+    // (23 is 566 m from the shifted centre). A shift scaled to 500 m (250 m) would have cut 21–29 at the end.
+    // Unshifted 500 m circles would take 0–4 and 25–29: all hidden.
+    await api().patch('/api/v1/me').set(bearer(owner.token)).send({ hideStartFinishM: 500 }).expect(200);
+    const wider = (await api().get(`/api/v1/activities/${publicRun.id}/track`).set(bearer(other.token)).expect(200)).body;
+    const keptWider = [...Array(30).keys()].filter((i) => !(i <= 4 || i >= 23 || (i >= 14 && i <= 17)));
+    expect(wider.map((p: { lat: number }) => Math.round((p.lat - 52) * 1000))).toEqual(keptWider);
 
     await api().patch('/api/v1/me').set(bearer(owner.token)).send({ hideStartFinishM: 0 }).expect(200);
     const zoneOnly = (await api().get(`/api/v1/activities/${publicRun.id}/track`).set(bearer(other.token)).expect(200)).body;

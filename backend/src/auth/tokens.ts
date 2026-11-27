@@ -34,11 +34,23 @@ export class MailLimiter {
 }
 
 /**
- * What presenting a refresh token means: `rotate` issues a new pair in the same family, `reuse` (a
- * token already rotated away was presented again after the grace period, i.e. it leaked) revokes
- * the whole family.
+ * What presenting a refresh token means: `rotate` issues a new pair in the same family. A token already
+ * rotated away and presented again after the grace period is either:
+ * - `retry`: no token issued after it was ever used, so its answer never arrived (the phone lost signal
+ *   mid-refresh and stayed offline). The unused later tokens are revoked and a new pair is issued.
+ * - `reuse`: a later token was used, so the client moved on and this one leaked: the whole family is revoked.
+ * A revoked token that was never used is `reuse` too. Only `retry` leaves such a token with live siblings, and the
+ * client whose answer was lost never had it: if it shows up, the "retry" was a thief with an old token, and the real
+ * client presenting its successor ends that session. Revoking an already revoked family (logout, reset) changes nothing.
  */
-export function refreshDecision(token: Pick<RefreshToken, 'usedAt' | 'revokedAt' | 'expiresAt'> | null, now: Date): 'rotate' | 'reuse' | 'invalid' {
-  if (!token || token.revokedAt || token.expiresAt <= now) return 'invalid';
-  return token.usedAt && now.getTime() - token.usedAt.getTime() >= REUSE_GRACE_MS ? 'reuse' : 'rotate';
+export function refreshDecision(
+  token: Pick<RefreshToken, 'usedAt' | 'revokedAt' | 'expiresAt'> | null,
+  now: Date,
+  laterTokenUsed: boolean,
+): 'rotate' | 'retry' | 'reuse' | 'invalid' {
+  if (!token) return 'invalid';
+  if (token.revokedAt) return token.usedAt ? 'invalid' : 'reuse';
+  if (token.expiresAt <= now) return 'invalid';
+  if (!token.usedAt || now.getTime() - token.usedAt.getTime() < REUSE_GRACE_MS) return 'rotate';
+  return laterTokenUsed ? 'reuse' : 'retry';
 }

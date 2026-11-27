@@ -108,13 +108,18 @@ export class AuthService {
         // Claim and successor insert under the family lock: a concurrent revocation sees both or neither.
         await advisoryLock(m, found.familyId);
         const token = await m.findOneBy(RefreshToken, { id: found.id });
-        const decision = refreshDecision(token, new Date());
-        if (decision === 'rotate') {
+        // Tokens of the family issued after this one (its successors, and siblings from retries).
+        const later = `family_id = $1 AND created_at > (SELECT created_at FROM refresh_tokens WHERE id = $2)`;
+        const laterTokenUsed =
+          !!token?.usedAt && (await m.query(`SELECT 1 FROM refresh_tokens WHERE ${later} AND used_at IS NOT NULL LIMIT 1`, [found.familyId, found.id])).length > 0;
+        const decision = refreshDecision(token, new Date(), laterTokenUsed);
+        if (decision === 'retry') await m.query(`UPDATE refresh_tokens SET revoked_at = now() WHERE ${later} AND revoked_at IS NULL`, [found.familyId, found.id]);
+        if (decision === 'rotate' || decision === 'retry') {
           // Keeps the first use, so retries cannot stretch the grace period.
           await m.update(RefreshToken, { id: found.id, usedAt: IsNull() }, { usedAt: new Date() });
           return this.issue(found.userId, found.familyId, m);
         }
-        // A rotated token presented again leaked: revoke the whole family.
+        // A rotated token presented again leaked (or a successor a retry revoked showed up): revoke the whole family.
         if (decision === 'reuse') await m.update(RefreshToken, { familyId: found.familyId, revokedAt: IsNull() }, { revokedAt: new Date() });
         return null;
       }));

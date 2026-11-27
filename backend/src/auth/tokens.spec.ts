@@ -7,23 +7,31 @@ const earlier = new Date('2025-12-31T00:00:00Z');
 
 describe('refresh token rotation', () => {
   it('rotates a fresh token', () => {
-    expect(refreshDecision({ usedAt: null, revokedAt: null, expiresAt: later }, now)).toBe('rotate');
+    expect(refreshDecision({ usedAt: null, revokedAt: null, expiresAt: later }, now, false)).toBe('rotate');
   });
 
-  it('treats a rotated token presented again after the grace period as reuse', () => {
-    expect(refreshDecision({ usedAt: earlier, revokedAt: null, expiresAt: later }, now)).toBe('reuse');
-    expect(refreshDecision({ usedAt: new Date(now.getTime() - REUSE_GRACE_MS), revokedAt: null, expiresAt: later }, now)).toBe('reuse');
+  it('treats a rotated token presented again after the grace period as reuse once a later token was used', () => {
+    expect(refreshDecision({ usedAt: earlier, revokedAt: null, expiresAt: later }, now, true)).toBe('reuse');
+    expect(refreshDecision({ usedAt: new Date(now.getTime() - REUSE_GRACE_MS), revokedAt: null, expiresAt: later }, now, true)).toBe('reuse');
+  });
+
+  it('treats it as a retry whose answer was lost while no later token was used', () => {
+    expect(refreshDecision({ usedAt: earlier, revokedAt: null, expiresAt: later }, now, false)).toBe('retry');
   });
 
   it('rotates again within the grace period (a retry whose answer was lost)', () => {
-    expect(refreshDecision({ usedAt: new Date(now.getTime() - REUSE_GRACE_MS + 1), revokedAt: null, expiresAt: later }, now)).toBe('rotate');
+    expect(refreshDecision({ usedAt: new Date(now.getTime() - REUSE_GRACE_MS + 1), revokedAt: null, expiresAt: later }, now, true)).toBe('rotate');
   });
 
-  it('rejects unknown, revoked and expired tokens', () => {
-    expect(refreshDecision(null, now)).toBe('invalid');
-    expect(refreshDecision({ usedAt: null, revokedAt: earlier, expiresAt: later }, now)).toBe('invalid');
-    expect(refreshDecision({ usedAt: earlier, revokedAt: earlier, expiresAt: later }, now)).toBe('invalid');
-    expect(refreshDecision({ usedAt: null, revokedAt: null, expiresAt: now }, now)).toBe('invalid');
+  it('treats a revoked token that was never used as reuse (a successor a retry revoked: the retry was a thief)', () => {
+    expect(refreshDecision({ usedAt: null, revokedAt: earlier, expiresAt: later }, now, false)).toBe('reuse');
+    expect(refreshDecision({ usedAt: null, revokedAt: earlier, expiresAt: earlier }, now, false)).toBe('reuse');
+  });
+
+  it('rejects unknown, used revoked and expired tokens', () => {
+    expect(refreshDecision(null, now, false)).toBe('invalid');
+    expect(refreshDecision({ usedAt: earlier, revokedAt: earlier, expiresAt: later }, now, false)).toBe('invalid');
+    expect(refreshDecision({ usedAt: null, revokedAt: null, expiresAt: now }, now, false)).toBe('invalid');
   });
 });
 

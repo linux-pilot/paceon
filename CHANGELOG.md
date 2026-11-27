@@ -5,6 +5,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (audit 8)
+- GPS recording: elapsed time ends at the last GPS fix even when Finish is tapped late without pausing.
+  The earlier fix only covered process death; a late tap while still recording still counted the wait.
+- Sign-in: a refresh whose answer was lost (signal dropped mid-request) no longer signs the user out when
+  the phone stays offline for more than 2 minutes. An old refresh token now counts as leaked only once a
+  token issued after it was used; until then the server rotates it again and revokes the unused ones.
+  If one of those revoked tokens is presented later, the "retry" came from someone holding a stolen old
+  token: the whole session is revoked, so a thief can no longer take it over and sign the owner out.
+- GPS recording: when location was switched off (or its permission revoked) before Finish, elapsed time keeps the
+  recording time instead of ending at the last fix.
+- Privacy: changing "Hide start/finish" no longer reveals the real start. The secret shift of the cut circle
+  scaled with the radius, so the centres seen before and after a change lay on a line through the real spot and
+  pinpointed it. The shift is now 50–100 m whatever the radius (the default 200 m cut is unchanged).
+
 ### Fixed (audit 7)
 - Privacy: the circles cut out of tracks shown to others (hidden start/finish, privacy zones) are no longer
   centred on the real spot, whose position the first visible points of two runs revealed. Each user and

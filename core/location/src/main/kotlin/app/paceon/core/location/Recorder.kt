@@ -229,8 +229,14 @@ class Recorder @Inject constructor(
                             // Without a track there is no movement to measure: use the recording time.
                             movingTimeS = if (points.size >= 2) stats.movingTimeS else a.activeMsAt(now) / 1000,
                             // Ends at the last fix, like imported tracks: time after it (a late tap on
-                            // Finish, the app killed overnight) is not part of the activity.
-                            elapsedTimeS = maxOf(a.activeMsAt(now), (points.lastOrNull()?.time ?: 0L) - activity.startTime) / 1000,
+                            // Finish, the app killed overnight) is not part of the activity. Without a
+                            // track, as for moving time, the recording time is all there is; likewise when
+                            // location was switched off (or its permission revoked) and the timer kept running.
+                            elapsedTimeS = if (points.size >= 2 && a.gps != GpsStatus.DISABLED) {
+                                (points.last().time - activity.startTime).coerceAtLeast(0) / 1000
+                            } else {
+                                a.activeMsAt(now) / 1000
+                            },
                             elevGainM = stats.elevGainM,
                             elevLossM = stats.elevLossM,
                             maxSpeedMps = stats.maxSpeedMps,

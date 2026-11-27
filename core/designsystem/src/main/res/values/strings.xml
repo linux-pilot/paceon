@@ -20,4 +20,10 @@
     <string name="stat_max_speed">Max speed</string>
     <string name="stat_elev_gain">Elevation gain</string>
     <string name="stat_elev_loss">Elevation loss</string>
+    <string name="gym_sets">Sets</string>
+    <string name="gym_set_weighted">%1$d × %2$s kg</string>
+    <plurals name="gym_set_reps">
+        <item quantity="one">%d rep</item>
+        <item quantity="other">%d reps</item>
+    </plurals>
 </resources>

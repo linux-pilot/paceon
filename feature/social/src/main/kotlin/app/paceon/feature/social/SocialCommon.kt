@@ -21,7 +21,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -47,6 +46,7 @@ import app.paceon.core.data.AccountException
 import app.paceon.core.data.messageRes
 import app.paceon.core.data.SocialRepository
 import app.paceon.core.designsystem.EmptyState
+import app.paceon.core.designsystem.InitialAvatar
 import app.paceon.core.network.FeedItem
 import app.paceon.core.network.Page
 import app.paceon.core.network.UserSummary
@@ -81,6 +81,9 @@ internal class Paged<T>(
     private var lastRequest: String? = null
     private var generation = 0
     private var job: Job? = null
+
+    /** Keys of items with a write (e.g. kudos) in flight; taps on them are ignored until it finishes. */
+    val inFlight = HashSet<Any>()
 
     /** Reloads from the first page; [clear] drops the shown items first (e.g. another account). */
     fun refresh(clear: Boolean = false) {
@@ -127,10 +130,11 @@ internal class Paged<T>(
     }
 }
 
-/** Gives or takes back kudos at once and reverts when the server refuses. */
+/** Gives or takes back kudos at once and reverts when the server refuses; taps during a request are ignored, so requests never race. */
 internal fun Paged<FeedItem>.toggleKudos(item: FeedItem, social: SocialRepository, scope: CoroutineScope, onError: (AccountException) -> Unit) {
-    val given = !item.kudoed
     val id = item.activity.id
+    if (!inFlight.add(id)) return
+    val given = !item.kudoed
     update { list -> list.map { if (it.activity.id == id) it.withKudos(given) else it } }
     scope.launch {
         try {
@@ -138,6 +142,8 @@ internal fun Paged<FeedItem>.toggleKudos(item: FeedItem, social: SocialRepositor
         } catch (e: AccountException) {
             update { list -> list.map { if (it.activity.id == id) it.withKudos(!given) else it } }
             onError(e)
+        } finally {
+            inFlight.remove(id)
         }
     }
 }
@@ -241,11 +247,7 @@ internal fun Avatar(userId: String, username: String, hasPhoto: Boolean, size: D
     if (current != null) {
         Image(current, null, Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
     } else {
-        Surface(Modifier.size(size), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(username.take(1).uppercase(), style = if (size >= 64.dp) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium)
-            }
-        }
+        InitialAvatar(username, size)
     }
 }
 

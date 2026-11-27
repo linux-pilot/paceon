@@ -33,7 +33,7 @@
     <string name="account_section">Account</string>
     <string name="export_hint">Download everything the server stores about you: profile, privacy zones, activities and raw GPS tracks (zip).</string>
     <string name="export_data">Export my data</string>
-    <string name="export_done">Data exported</string>
+    <string name="data_export_done">Data exported</string>
     <string name="export_failed">Export failed</string>
     <string name="sign_out_hint">Activities stay on this phone after signing out.</string>
     <string name="sign_out">Sign out</string>

@@ -11,10 +11,6 @@
     <string name="feed_empty_title">Nothing here yet</string>
     <string name="feed_empty_message">Your synced activities and those of the people you follow appear here. Use search to find people.</string>
 
-    <string name="gym_sets">Sets</string>
-    <string name="gym_set">%1$s: %2$d reps</string>
-    <string name="gym_set_weighted">%1$s: %2$d × %3$s kg</string>
-
     <string name="kudos_give">Give kudos</string>
     <string name="kudos_remove">Take back kudos</string>
     <plurals name="kudos_count">

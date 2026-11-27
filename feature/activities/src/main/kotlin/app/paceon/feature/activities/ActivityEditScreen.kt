@@ -30,6 +30,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -54,6 +55,7 @@ import app.paceon.core.data.SettingsRepository
 import app.paceon.core.data.zoneOf
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.GymSetEntity
+import app.paceon.core.designsystem.R as DesignR
 import app.paceon.core.designsystem.labelRes
 import app.paceon.core.designsystem.Section
 import app.paceon.core.model.ActivitySource
@@ -62,7 +64,9 @@ import app.paceon.core.model.Metric
 import app.paceon.core.model.Visibility
 import app.paceon.core.model.metrics
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -77,6 +81,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 private const val MAX_DURATION_S = 30L * 24 * 3600
+
+/** Far above any real distance (km), climb (m) or weight (kg); keeps km × 1000 finite, which JSON and the server require. */
+private const val MAX_DECIMAL_INPUT = 1_000_000.0
 
 /** SavedStateHandle key of the edited form, so typed text survives process death. */
 internal const val FORM_KEY = "form"
@@ -115,9 +122,9 @@ internal data class ActivityForm(
 
 internal enum class FormError { DURATION, DISTANCE, ELEVATION, GYM_SETS }
 
-/** Decimal input accepting either separator; null when not a non-negative number. */
+/** Decimal input accepting either separator; null when not a number in 0..[MAX_DECIMAL_INPUT]. */
 internal fun String.decimalOrNull(): Double? =
-    trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
+    trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..MAX_DECIMAL_INPUT }
 
 internal fun String.isInvalidOptionalDecimal() = isNotBlank() && decimalOrNull() == null
 
@@ -170,7 +177,11 @@ internal class ActivityEditViewModel @Inject constructor(
         if (form.type == ActivityType.GYM && form.gymSets.any { !it.isValid }) add(FormError.GYM_SETS)
     }
 
-    fun save(defaultTitle: String, onSaved: (id: String, isNew: Boolean) -> Unit) {
+    /** The saved activity's id; delivered once to whichever screen instance is showing (survives rotation). */
+    private val savedIds = Channel<String>(Channel.BUFFERED)
+    val saved = savedIds.receiveAsFlow()
+
+    fun save(defaultTitle: String) {
         val f = form ?: return
         if (saving) return
         if (errors(f).isNotEmpty()) {
@@ -186,7 +197,7 @@ internal class ActivityEditViewModel @Inject constructor(
         }
         viewModelScope.launch {
             repository.save(activity, sets)
-            onSaved(activity.id, isNew)
+            savedIds.send(activity.id)
         }
     }
 
@@ -253,6 +264,7 @@ internal fun ActivityEditScreen(
 ) {
     val form = viewModel.form
     val defaultTitle = form?.let { stringResource(it.type.labelRes()) }.orEmpty()
+    LaunchedEffect(viewModel) { viewModel.saved.collect { onSaved(it, viewModel.isNew) } }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -263,7 +275,7 @@ internal fun ActivityEditScreen(
                     }
                 },
                 actions = {
-                    TextButton(onClick = { viewModel.save(defaultTitle, onSaved) }, enabled = form != null) {
+                    TextButton(onClick = { viewModel.save(defaultTitle) }, enabled = form != null) {
                         Text(stringResource(R.string.save))
                     }
                 },
@@ -378,7 +390,7 @@ private fun GymSetsEditor(
     fun updateSet(index: Int, transform: (GymSetInput) -> GymSetInput) =
         onChange { f -> f.copy(gymSets = f.gymSets.mapIndexed { i, s -> if (i == index) transform(s) else s }) }
 
-    Section(stringResource(R.string.gym_sets)) {
+    Section(stringResource(DesignR.string.gym_sets)) {
         sets.forEachIndexed { index, set ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(

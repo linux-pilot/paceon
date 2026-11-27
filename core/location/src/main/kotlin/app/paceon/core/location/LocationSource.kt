@@ -14,9 +14,12 @@ import androidx.core.location.LocationRequestCompat
 import app.paceon.core.common.MAX_FIX_ACCURACY_M
 import app.paceon.core.model.TrackPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -25,6 +28,9 @@ private const val MAX_FIX_AGE_MS = 10_000L
 
 /** Without a GPS fix for this long, network (Wi-Fi/cell) positions fill in. */
 private const val GPS_STALE_MS = 10_000L
+
+/** How often a stale GPS is checked for, to start the network provider. */
+private const val STALE_CHECK_MS = 2_000L
 
 /** Network positions change slowly; asking more often only costs battery. */
 private const val NETWORK_INTERVAL_MS = 5_000L
@@ -46,8 +52,8 @@ sealed interface LocationEvent {
 
 /**
  * Platform location via [LocationManager]: works without Google Play Services. GPS is the source;
- * the network provider (when the device has one) only fills gaps while GPS has no fix, e.g.
- * indoors or during a slow first fix.
+ * the network provider (when the device has one) runs only while GPS has no recent fix, e.g.
+ * indoors or during a slow first fix, so a good GPS signal costs no network lookups.
  */
 @Singleton
 open class LocationSource @Inject constructor(@param:ApplicationContext private val context: Context) {
@@ -62,11 +68,38 @@ open class LocationSource @Inject constructor(@param:ApplicationContext private 
     @SuppressLint("MissingPermission") // checked when the flow starts
     open fun updates(intervalMs: Long): Flow<LocationEvent> = callbackFlow {
         if (!hasPrecisePermission()) throw SecurityException("Precise location permission is missing")
-        var lastGpsFixAt: Long? = null // elapsedRealtime; both listeners run on the main executor
+        var lastGpsFixAt: Long? = null // elapsedRealtime; listeners and the stale check all run on the main thread
+        val executor = ContextCompat.getMainExecutor(context)
+        // De-Googled devices may have no network provider; requesting it would throw.
+        val hasNetwork = LocationManager.NETWORK_PROVIDER in manager.allProviders
+        fun gpsFresh() = lastGpsFixAt?.let { SystemClock.elapsedRealtime() - it <= GPS_STALE_MS } == true
+        val networkListener = LocationListenerCompat { location ->
+            // A network fix may still arrive just after GPS came back.
+            if (!gpsFresh()) location.toTrackPointOrNull()?.let { trySend(LocationEvent.Fix(it, fromGps = false)) }
+        }
+        var networkOn = false
+        fun setNetwork(on: Boolean) {
+            if (!hasNetwork || on == networkOn) return
+            networkOn = on
+            if (on) {
+                LocationManagerCompat.requestLocationUpdates(
+                    manager,
+                    LocationManager.NETWORK_PROVIDER,
+                    LocationRequestCompat.Builder(maxOf(intervalMs, NETWORK_INTERVAL_MS))
+                        .setQuality(LocationRequestCompat.QUALITY_BALANCED_POWER_ACCURACY)
+                        .build(),
+                    executor,
+                    networkListener,
+                )
+            } else {
+                LocationManagerCompat.removeUpdates(manager, networkListener)
+            }
+        }
         val gpsListener = object : LocationListenerCompat {
             override fun onLocationChanged(location: Location) {
                 val point = location.toTrackPointOrNull() ?: return
                 lastGpsFixAt = SystemClock.elapsedRealtime()
+                setNetwork(false)
                 trySend(LocationEvent.Fix(point))
             }
 
@@ -78,11 +111,6 @@ open class LocationSource @Inject constructor(@param:ApplicationContext private 
                 trySend(LocationEvent.ProviderDisabled)
             }
         }
-        val networkListener = LocationListenerCompat { location ->
-            val gpsFresh = lastGpsFixAt?.let { SystemClock.elapsedRealtime() - it <= GPS_STALE_MS } == true
-            if (!gpsFresh) location.toTrackPointOrNull()?.let { trySend(LocationEvent.Fix(it, fromGps = false)) }
-        }
-        val executor = ContextCompat.getMainExecutor(context)
         if (!isGpsEnabled()) trySend(LocationEvent.ProviderDisabled)
         LocationManagerCompat.requestLocationUpdates(
             manager,
@@ -94,22 +122,16 @@ open class LocationSource @Inject constructor(@param:ApplicationContext private 
             executor,
             gpsListener,
         )
-        // De-Googled devices may have no network provider; requesting it would throw.
-        val hasNetwork = LocationManager.NETWORK_PROVIDER in manager.allProviders
-        if (hasNetwork) {
-            LocationManagerCompat.requestLocationUpdates(
-                manager,
-                LocationManager.NETWORK_PROVIDER,
-                LocationRequestCompat.Builder(maxOf(intervalMs, NETWORK_INTERVAL_MS))
-                    .setQuality(LocationRequestCompat.QUALITY_BALANCED_POWER_ACCURACY)
-                    .build(),
-                executor,
-                networkListener,
-            )
+        setNetwork(true) // no GPS fix yet
+        launch(Dispatchers.Main) {
+            while (true) {
+                delay(STALE_CHECK_MS)
+                if (!gpsFresh()) setNetwork(true)
+            }
         }
         awaitClose {
             LocationManagerCompat.removeUpdates(manager, gpsListener)
-            if (hasNetwork) LocationManagerCompat.removeUpdates(manager, networkListener)
+            setNetwork(false)
         }
     }
 }

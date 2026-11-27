@@ -20,10 +20,10 @@ import app.paceon.core.database.toEntity
 import app.paceon.core.database.toModel
 import app.paceon.core.model.ActivitySource
 import app.paceon.core.model.TrackPoint
+import app.paceon.core.model.Visibility
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -48,7 +48,6 @@ class ActivityRepository @Inject constructor(
     private val db: PaceonDatabase,
     @param:ApplicationContext private val context: Context,
     private val sync: SyncManager,
-    private val settings: SettingsRepository,
 ) {
     private val activityDao = db.activityDao()
     private val trackPointDao = db.trackPointDao()
@@ -122,7 +121,8 @@ class ActivityRepository @Inject constructor(
         val (format, track) = parsed
         val (stats, efforts) = derived
         val now = System.currentTimeMillis()
-        val visibility = settings.defaultActivityVisibility.first()
+        // Private regardless of the account default: an old file may start at home and must not be published unasked.
+        val visibility = Visibility.PRIVATE
         val originalPath = "originals/$id.${format.extension}"
         val originalFile = File(context.filesDir, originalPath)
         withContext(Dispatchers.IO) { originalFile.apply { parentFile?.mkdirs() }.writeBytes(bytes) }

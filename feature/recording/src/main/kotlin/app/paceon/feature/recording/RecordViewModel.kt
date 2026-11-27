@@ -18,12 +18,14 @@ import app.paceon.core.model.ActivityType
 import app.paceon.core.model.TrackPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -56,6 +58,10 @@ internal class RecordViewModel @Inject constructor(
     var permissionGranted by mutableStateOf(locationSource.hasPrecisePermission())
         private set
 
+    /** The saved activity's id, delivered once to whichever screen instance is showing (survives rotation). */
+    private val saved = Channel<String>(Channel.BUFFERED)
+    val savedActivity = saved.receiveAsFlow()
+
     /** GPS runs for the preview only while the idle Record screen is visible (WhileSubscribed). */
     @OptIn(ExperimentalCoroutinesApi::class)
     val preview: StateFlow<Preview> =
@@ -87,7 +93,7 @@ internal class RecordViewModel @Inject constructor(
 
     fun resume() = recorder.resume()
 
-    fun finish(save: Boolean, onSaved: (String) -> Unit) {
-        viewModelScope.launch { recorder.finish(save)?.let(onSaved) }
+    fun finish(save: Boolean) {
+        viewModelScope.launch { recorder.finish(save)?.let { saved.send(it) } }
     }
 }

@@ -72,8 +72,17 @@ internal fun SignInScreen(
     LaunchedEffect(viewModel.localNetworkPermissionNeeded) {
         if (viewModel.localNetworkPermissionNeeded) localNetwork.launch(ACCESS_LOCAL_NETWORK)
     }
+    LaunchedEffect(viewModel) {
+        viewModel.step.collect {
+            when (it) {
+                AuthStep.SIGNED_IN -> onSignedIn()
+                AuthStep.REGISTER -> onRegister()
+                AuthStep.FORGOT_PASSWORD -> onForgotPassword()
+            }
+        }
+    }
     val canSubmit = serverUrl.isNotBlank() && isValidEmail(email) && password.isNotEmpty()
-    val submit = { if (canSubmit) viewModel.signIn(serverUrl, email, password, onSignedIn) }
+    val submit = { if (canSubmit) viewModel.signIn(serverUrl, email, password) }
 
     AuthScaffold(stringResource(R.string.sign_in_title), onBack) {
         Text(stringResource(R.string.sign_in_intro), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -94,10 +103,10 @@ internal fun SignInScreen(
             }
         }
         SubmitButton(stringResource(R.string.sign_in), viewModel.busy, canSubmit, submit)
-        TextButton(onClick = { viewModel.useServer(serverUrl, onRegister) }, enabled = serverUrl.isNotBlank() && !viewModel.busy) {
+        TextButton(onClick = { viewModel.useServer(serverUrl, AuthStep.REGISTER) }, enabled = serverUrl.isNotBlank() && !viewModel.busy) {
             Text(stringResource(R.string.create_account))
         }
-        TextButton(onClick = { viewModel.useServer(serverUrl, onForgotPassword) }, enabled = serverUrl.isNotBlank() && !viewModel.busy) {
+        TextButton(onClick = { viewModel.useServer(serverUrl, AuthStep.FORGOT_PASSWORD) }, enabled = serverUrl.isNotBlank() && !viewModel.busy) {
             Text(stringResource(R.string.forgot_password))
         }
     }

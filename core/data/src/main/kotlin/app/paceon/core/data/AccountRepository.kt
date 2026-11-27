@@ -76,7 +76,7 @@ enum class AccountError {
     LOCAL_NETWORK_DENIED,
 }
 
-/** Snackbar text of an error on the profile and social screens; sign-in words its errors itself. */
+/** Text of an error on the profile and social screens; sign-in overrides a few with its own wording. */
 @StringRes
 fun AccountError.messageRes(): Int = when (this) {
     AccountError.NETWORK -> R.string.error_network
@@ -200,9 +200,12 @@ class AccountRepository @Inject constructor(
         signOutLocally()
     }
 
-    /** Streams the server's zip export into [uri] (a SAF document). */
-    suspend fun export(uri: Uri) = serverCall {
-        api.export().use { body ->
+    /**
+     * Streams the server's zip export into [uri] (a SAF document). Reaching the server throws [AccountException];
+     * writing the file (or the stream breaking mid-copy) throws [IOException].
+     */
+    suspend fun export(uri: Uri) {
+        serverCall { api.export() }.use { body ->
             withContext(Dispatchers.IO) {
                 val out = context.contentResolver.openOutputStream(uri) ?: throw IOException("Cannot open $uri")
                 out.use { body.byteStream().copyTo(it) }

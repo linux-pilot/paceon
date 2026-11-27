@@ -253,7 +253,7 @@ class SyncEngineTest {
     @Test
     fun deletingActivity_alwaysSendsDelete_404Clears() = runBlocking {
         val sync = FakeSyncManager()
-        val repository = ActivityRepository(db, context, sync, SettingsRepository(context))
+        val repository = ActivityRepository(db, context, sync)
         db.activityDao().upsert(activity("a", remoteVersion = 1, dirty = false))
         db.activityDao().upsert(activity("local"))
         repository.delete("a")

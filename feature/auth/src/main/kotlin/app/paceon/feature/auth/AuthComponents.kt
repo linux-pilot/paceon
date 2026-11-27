@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import app.paceon.core.data.AccountError
 import app.paceon.core.data.AccountException
 import app.paceon.core.data.MAX_EMAIL_LENGTH
+import app.paceon.core.data.messageRes
 import app.paceon.core.designsystem.BackTopBar
 
 @Composable
@@ -81,18 +82,18 @@ internal fun SubmitButton(text: String, busy: Boolean, enabled: Boolean, onClick
 @Composable
 internal fun ErrorMessage(error: AccountException?) {
     if (error == null) return
+    // Sign-in words address and server problems itself; the rest reads like everywhere else.
     val text = when (error.error) {
         AccountError.INVALID_URL -> stringResource(R.string.error_invalid_url)
         AccountError.INSECURE_URL -> stringResource(R.string.error_insecure_url)
-        AccountError.NETWORK -> stringResource(R.string.error_network)
+        AccountError.NETWORK -> stringResource(R.string.sign_in_error_network)
         AccountError.INVALID_CREDENTIALS -> stringResource(R.string.error_invalid_credentials)
         AccountError.EMAIL_NOT_VERIFIED -> stringResource(R.string.error_email_not_verified)
-        AccountError.USERNAME_TAKEN -> stringResource(R.string.error_username_taken)
         AccountError.REGISTRATION_CLOSED -> stringResource(R.string.error_registration_closed)
-        AccountError.RATE_LIMITED -> stringResource(R.string.error_rate_limited)
         AccountError.LOCAL_NETWORK_DENIED -> stringResource(R.string.error_local_network_denied)
-        AccountError.VALIDATION -> error.message ?: stringResource(R.string.error_server)
-        else -> stringResource(R.string.error_server)
+        AccountError.VALIDATION -> error.message ?: stringResource(R.string.sign_in_error_server)
+        AccountError.SERVER -> stringResource(R.string.sign_in_error_server)
+        else -> stringResource(error.error.messageRes())
     }
     Text(
         text,

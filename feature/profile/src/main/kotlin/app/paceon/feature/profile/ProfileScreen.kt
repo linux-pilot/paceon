@@ -30,7 +30,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,10 +53,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.SavedStateHandleSaveableApi
+import androidx.lifecycle.viewmodel.compose.saveable
 import app.paceon.core.data.AccountException
 import app.paceon.core.data.AccountRepository
 import app.paceon.core.data.MAX_BIO_LENGTH
@@ -66,6 +68,7 @@ import app.paceon.core.data.SocialRepository
 import app.paceon.core.data.SyncManager
 import app.paceon.core.data.SyncStatus
 import app.paceon.core.designsystem.BackTopBar
+import app.paceon.core.designsystem.InitialAvatar
 import app.paceon.core.designsystem.Section
 import app.paceon.core.data.USERNAME_REGEX
 import app.paceon.core.network.MeDto
@@ -79,8 +82,12 @@ import java.io.IOException
 import java.time.LocalDate
 import javax.inject.Inject
 
+private const val USERNAME_KEY = "username"
+
+@OptIn(SavedStateHandleSaveableApi::class)
 @HiltViewModel
 internal class ProfileViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
     private val account: AccountRepository,
     private val syncManager: SyncManager,
     private val social: SocialRepository,
@@ -100,14 +107,21 @@ internal class ProfileViewModel @Inject constructor(
     var notice by mutableStateOf<Notice?>(null)
         private set
 
+    /** A failed account deletion (e.g. wrong password), shown in the still-open dialog. */
+    var deleteError by mutableStateOf<AccountException?>(null)
+        private set
+
     /** The own profile as others see it, for follower counts; null until loaded. */
     var publicProfile by mutableStateOf<PublicUser?>(null)
         private set
 
-    // Edited profile text; filled from [me].
-    var username by mutableStateOf("")
-    var displayName by mutableStateOf("")
-    var bio by mutableStateOf("")
+    /** True when the edits below came back after process death: the first load must not overwrite them. */
+    private var editsRestored = savedStateHandle.contains(USERNAME_KEY)
+
+    // Edited profile text; filled from [me], kept in saved state so typed text survives process death.
+    var username by savedStateHandle.saveable(USERNAME_KEY) { mutableStateOf("") }
+    var displayName by savedStateHandle.saveable("displayName") { mutableStateOf("") }
+    var bio by savedStateHandle.saveable("bio") { mutableStateOf("") }
 
     val hasChanges get() = me?.let { it.username != username || it.displayName != displayName || it.bio != bio } == true
     val canSave get() = hasChanges && USERNAME_REGEX.matches(username) &&
@@ -174,7 +188,7 @@ internal class ProfileViewModel @Inject constructor(
     fun export(uri: Uri) = act {
         notice = try {
             account.export(uri)
-            Notice(R.string.export_done)
+            Notice(R.string.data_export_done)
         } catch (_: IOException) {
             Notice(R.string.export_failed)
         } catch (_: SecurityException) {
@@ -185,19 +199,24 @@ internal class ProfileViewModel @Inject constructor(
     /** The screen leaves once the session is gone. */
     fun signOut() = act { account.logout() }
 
-    /** [onError] receives e.g. a wrong-password error so the dialog can stay open; on success the session ends. */
-    fun deleteAccount(password: String, onError: (AccountException) -> Unit) {
+    /** A failure (e.g. a wrong password) lands in [deleteError] so the dialog can stay open; on success the session ends. */
+    fun deleteAccount(password: String) {
         if (busy) return
         busy = true
+        deleteError = null
         viewModelScope.launch {
             try {
                 account.deleteAccount(password)
             } catch (e: AccountException) {
-                onError(e)
+                deleteError = e
             } finally {
                 busy = false
             }
         }
+    }
+
+    fun clearDeleteError() {
+        deleteError = null
     }
 
     fun noticeShown() {
@@ -206,6 +225,10 @@ internal class ProfileViewModel @Inject constructor(
 
     private fun show(loaded: MeDto) {
         me = loaded
+        if (editsRestored) {
+            editsRestored = false
+            return
+        }
         username = loaded.username
         displayName = loaded.displayName
         bio = loaded.bio
@@ -312,11 +335,7 @@ private fun ProfileHeader(viewModel: ProfileViewModel, me: MeDto) {
         if (photo != null) {
             Image(photo, description, Modifier.size(96.dp).clip(CircleShape), contentScale = ContentScale.Crop)
         } else {
-            Surface(Modifier.size(96.dp), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(me.username.take(1).uppercase(), style = MaterialTheme.typography.headlineMedium)
-                }
-            }
+            InitialAvatar(me.username, 96.dp)
         }
         Column {
             Text(me.displayName.ifBlank { me.username }, style = MaterialTheme.typography.titleLarge)
@@ -419,16 +438,21 @@ private fun DataSection(viewModel: ProfileViewModel) {
 @Composable
 private fun DeleteAccountDialog(viewModel: ProfileViewModel, onDismiss: () -> Unit) {
     var password by remember { mutableStateOf("") } // never in saved state
-    var error by remember { mutableStateOf<AccountException?>(null) }
+    val error = viewModel.deleteError
     AlertDialog(
-        onDismissRequest = { if (!viewModel.busy) onDismiss() },
+        onDismissRequest = {
+            if (!viewModel.busy) {
+                viewModel.clearDeleteError()
+                onDismiss()
+            }
+        },
         title = { Text(stringResource(R.string.delete_account_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.delete_account_warning))
                 OutlinedTextField(
                     value = password,
-                    onValueChange = { password = it; error = null },
+                    onValueChange = { password = it; viewModel.clearDeleteError() },
                     label = { Text(stringResource(R.string.password)) },
                     isError = error != null,
                     supportingText = error?.let { { Text(it.text()) } },
@@ -441,13 +465,13 @@ private fun DeleteAccountDialog(viewModel: ProfileViewModel, onDismiss: () -> Un
         },
         confirmButton = {
             TextButton(
-                onClick = { viewModel.deleteAccount(password, onError = { error = it }) },
+                onClick = { viewModel.deleteAccount(password) },
                 enabled = password.isNotEmpty() && !viewModel.busy,
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
             ) { Text(stringResource(R.string.delete_account_confirm)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !viewModel.busy) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = { viewModel.clearDeleteError(); onDismiss() }, enabled = !viewModel.busy) { Text(stringResource(R.string.cancel)) }
         },
     )
 }

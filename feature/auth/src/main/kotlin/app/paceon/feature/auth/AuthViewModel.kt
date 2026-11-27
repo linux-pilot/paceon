@@ -9,9 +9,14 @@ import app.paceon.core.data.AccountError
 import app.paceon.core.data.AccountException
 import app.paceon.core.data.AccountRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+/** Where the sign-in screen goes after a successful step. */
+internal enum class AuthStep { SIGNED_IN, REGISTER, FORGOT_PASSWORD }
 
 /** One instance per auth screen (scoped to its back stack entry). */
 @HiltViewModel
@@ -43,13 +48,17 @@ internal class AuthViewModel @Inject constructor(private val account: AccountRep
         private set
     private var afterPermission: (suspend () -> Unit)? = null
 
-    fun signIn(serverUrl: String, email: String, password: String, onSignedIn: () -> Unit) = withServer(serverUrl) {
+    /** Delivered once to whichever screen instance is showing, so navigation survives rotation mid-request. */
+    private val steps = Channel<AuthStep>(Channel.BUFFERED)
+    val step = steps.receiveAsFlow()
+
+    fun signIn(serverUrl: String, email: String, password: String) = withServer(serverUrl) {
         account.login(email, password)
-        onSignedIn()
+        steps.send(AuthStep.SIGNED_IN)
     }
 
     /** Register and password reset talk to the server entered on the sign-in screen. */
-    fun useServer(serverUrl: String, then: () -> Unit) = withServer(serverUrl) { then() }
+    fun useServer(serverUrl: String, next: AuthStep) = withServer(serverUrl) { steps.send(next) }
 
     fun onLocalNetworkPermission(granted: Boolean) {
         localNetworkPermissionNeeded = false

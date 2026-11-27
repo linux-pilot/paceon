@@ -22,13 +22,6 @@
     <string name="stat_distance">Distance</string>
     <string name="stat_moving_time">Moving time</string>
 
-    <string name="gym_sets">Sets</string>
-    <string name="gym_set_weighted">%1$d × %2$s kg</string>
-    <plurals name="gym_set_reps">
-        <item quantity="one">%d rep</item>
-        <item quantity="other">%d reps</item>
-    </plurals>
-
     <string name="new_activity">New activity</string>
     <string name="edit_activity">Edit activity</string>
     <string name="field_type">Activity type</string>

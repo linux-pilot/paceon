@@ -5,6 +5,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (audit 6)
+- Opening a gym workout with a weighted set from the feed no longer crashes: two modules shared the
+  string name `gym_set_weighted` with different arguments. One gym set row (design system) replaces both copies.
+- Other strings sharing a name across modules now show their own text: the Record screen timer reads
+  "Time" (not "Moving time"), profile and social errors no longer ask "Is this a Paceon server?", and the
+  data export says "Data exported".
+- A distance like `1e306` in the manual activity form no longer turns into Infinity and stops sync for
+  every activity; distance, elevation and weight are limited to 1,000,000.
+- Imported files are always private, as documented, instead of using the account's default visibility.
+- Sign-in, saving or deleting an activity or plan, finishing a recording and activity export keep working
+  when the phone rotates mid-request (results reach the new screen instead of the destroyed one).
+- The network location provider now runs only while GPS has no recent fix, not for the whole recording.
+- Record screen: after a dismissed permission dialog "Allow" stays available next to "Open settings".
+- Profile: edited name and bio survive process death; a failed export write says "Export failed" instead of
+  "Cannot reach the server"; a wrong password on account deletion still shows after rotation.
+- Kudos taps during a running request are ignored, so the server can no longer end up out of step with the button.
+
 ### Fixed (audit 5)
 - GPS recording: a fix at the last position now resets the jump counter, so GPS spikes alternating
   with normal fixes (e.g. waiting at a traffic light) no longer open a stray one-point segment and drop

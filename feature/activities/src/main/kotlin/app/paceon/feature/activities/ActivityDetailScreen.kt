@@ -6,7 +6,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -25,17 +24,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.SavedStateHandle
@@ -43,7 +40,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
-import app.paceon.core.common.formatWeight
 import app.paceon.core.common.io.TrackFormat
 import app.paceon.core.data.ActivityRepository
 import app.paceon.core.data.SettingsRepository
@@ -52,17 +48,23 @@ import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.GymSetEntity
 import app.paceon.core.designsystem.R as DesignR
 import app.paceon.core.designsystem.ActivityStatRow
+import app.paceon.core.designsystem.GymSetRow
+import app.paceon.core.designsystem.Section
 import app.paceon.core.designsystem.labelRes
 import app.paceon.core.model.ActivitySource
 import app.paceon.core.maps.RouteMap
 import app.paceon.core.model.TrackPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.IOException
 import javax.inject.Inject
+
+internal enum class DetailEvent { DELETED, EXPORTED, EXPORT_FAILED }
 
 @HiltViewModel
 internal class ActivityDetailViewModel @Inject constructor(
@@ -88,14 +90,18 @@ internal class ActivityDetailViewModel @Inject constructor(
         viewModelScope.launch { track = repository.getTrack(id) }
     }
 
-    fun delete(onDeleted: () -> Unit) {
+    /** Results delivered once to whichever screen instance is showing (survives rotation). */
+    private val eventChannel = Channel<DetailEvent>(Channel.BUFFERED)
+    val events = eventChannel.receiveAsFlow()
+
+    fun delete() {
         viewModelScope.launch {
             repository.delete(id)
-            onDeleted()
+            eventChannel.send(DetailEvent.DELETED)
         }
     }
 
-    fun export(uri: Uri, format: TrackFormat, onResult: (Boolean) -> Unit) {
+    fun export(uri: Uri, format: TrackFormat) {
         viewModelScope.launch {
             val ok = try {
                 repository.export(id, uri, format)
@@ -105,7 +111,7 @@ internal class ActivityDetailViewModel @Inject constructor(
             } catch (_: SecurityException) {
                 false
             }
-            onResult(ok)
+            eventChannel.send(if (ok) DetailEvent.EXPORTED else DetailEvent.EXPORT_FAILED)
         }
     }
 }
@@ -121,15 +127,21 @@ internal fun ActivityDetailScreen(
     val gymSets by viewModel.gymSets.collectAsStateWithLifecycle()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
     val exportDone = stringResource(R.string.export_done)
     val exportFailed = stringResource(R.string.export_failed)
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect {
+            when (it) {
+                DetailEvent.DELETED -> onBack()
+                DetailEvent.EXPORTED -> snackbar.showSnackbar(exportDone)
+                DetailEvent.EXPORT_FAILED -> snackbar.showSnackbar(exportFailed)
+            }
+        }
+    }
     // One launcher per format: the document's MIME type is fixed when the launcher is created.
     val exporters = TrackFormat.entries.associateWith { format ->
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(format.mimeType)) { uri ->
-            uri?.let {
-                viewModel.export(it, format) { ok -> scope.launch { snackbar.showSnackbar(if (ok) exportDone else exportFailed) } }
-            }
+            uri?.let { viewModel.export(it, format) }
         }
     }
 
@@ -204,7 +216,7 @@ internal fun ActivityDetailScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
-                    viewModel.delete(onBack)
+                    viewModel.delete()
                 }) { Text(stringResource(R.string.delete)) }
             },
             dismissButton = {
@@ -216,18 +228,8 @@ internal fun ActivityDetailScreen(
 
 @Composable
 private fun GymSets(sets: List<GymSetEntity>) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.gym_sets), style = MaterialTheme.typography.titleMedium)
-        sets.forEach { set ->
-            Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
-                Text(set.exercise, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    set.weightKg?.let { stringResource(R.string.gym_set_weighted, set.reps, formatWeight(it)) }
-                        ?: pluralStringResource(R.plurals.gym_set_reps, set.reps, set.reps),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            }
-        }
+    Section(stringResource(DesignR.string.gym_sets)) {
+        sets.forEach { GymSetRow(it.exercise, it.reps, it.weightKg) }
     }
 }
 

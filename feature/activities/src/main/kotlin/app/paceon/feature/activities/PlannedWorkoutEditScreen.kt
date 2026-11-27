@@ -24,6 +24,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -46,6 +47,8 @@ import app.paceon.core.model.ActivityType
 import app.paceon.core.model.Metric
 import app.paceon.core.model.metrics
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -111,7 +114,11 @@ internal class PlannedWorkoutEditViewModel @Inject constructor(
         form = form?.let(transform)?.also { savedStateHandle[FORM_KEY] = Json.encodeToString(PlanForm.serializer(), it) }
     }
 
-    fun save(defaultTitle: String, onDone: () -> Unit) {
+    /** Saved or deleted; delivered once to whichever screen instance is showing (survives rotation). */
+    private val doneEvents = Channel<Unit>(Channel.BUFFERED)
+    val done = doneEvents.receiveAsFlow()
+
+    fun save(defaultTitle: String) {
         val f = form ?: return
         if (busy) return
         if (f.distanceInvalid || f.durationInvalid) {
@@ -133,17 +140,17 @@ internal class PlannedWorkoutEditViewModel @Inject constructor(
         )
         viewModelScope.launch {
             repository.savePlannedWorkout(plan)
-            onDone()
+            doneEvents.send(Unit)
         }
     }
 
-    fun delete(onDone: () -> Unit) {
+    fun delete() {
         val id = existing?.id ?: return
         if (busy) return
         busy = true
         viewModelScope.launch {
             repository.deletePlannedWorkout(id)
-            onDone()
+            doneEvents.send(Unit)
         }
     }
 
@@ -164,6 +171,7 @@ internal fun PlannedWorkoutEditScreen(onDone: () -> Unit, viewModel: PlannedWork
     val form = viewModel.form
     val defaultTitle = form?.let { stringResource(it.type.labelRes()) }.orEmpty()
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(viewModel) { viewModel.done.collect { onDone() } }
 
     Scaffold(
         topBar = {
@@ -178,7 +186,7 @@ internal fun PlannedWorkoutEditScreen(onDone: () -> Unit, viewModel: PlannedWork
                             Icon(painterResource(DesignR.drawable.ic_delete), stringResource(R.string.delete))
                         }
                     }
-                    TextButton(onClick = { viewModel.save(defaultTitle, onDone) }, enabled = form != null) {
+                    TextButton(onClick = { viewModel.save(defaultTitle) }, enabled = form != null) {
                         Text(stringResource(R.string.save))
                     }
                 },
@@ -197,7 +205,7 @@ internal fun PlannedWorkoutEditScreen(onDone: () -> Unit, viewModel: PlannedWork
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
-                    viewModel.delete(onDone)
+                    viewModel.delete()
                 }) { Text(stringResource(R.string.delete)) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },

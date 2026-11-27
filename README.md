@@ -101,8 +101,8 @@ Key decisions:
   10 s) together with a `recording_session` row, so a recording survives process death: a system
   restart of the service resumes it, otherwise the Record screen offers Resume/Finish.
 - **Network location fallback**: while GPS has had no fix for 10 s (indoors, slow first fix), the
-  platform network provider (Wi-Fi/cell, if the device has one) fills in. Its positions go through
-  the same filters, so only fixes within 20 m are recorded; GPS takes over as soon as it locks.
+  platform network provider (Wi-Fi/cell, if the device has one) is switched on and fills in. Its positions
+  go through the same filters, so only fixes within 20 m are recorded; it is switched off as soon as GPS locks.
 - **Maps**: default style is [OpenFreeMap](https://openfreemap.org) (OpenStreetMap data, no API
   key). Any MapLibre style can be set in Settings (HTTPS only). The tile provider can see which
   map areas are viewed; tracks themselves never leave the device.

@@ -43,19 +43,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import app.paceon.core.data.AccountException
-import app.paceon.core.common.formatWeight
 import app.paceon.core.data.SettingsRepository
 import app.paceon.core.data.SocialRepository
 import app.paceon.core.data.formatDateTime
 import app.paceon.core.designsystem.BackTopBar
 import app.paceon.core.designsystem.R as DesignR
 import app.paceon.core.designsystem.ActivityStatRow
+import app.paceon.core.designsystem.GymSetRow
+import app.paceon.core.designsystem.Section
 import app.paceon.core.designsystem.labelRes
 import app.paceon.core.maps.RouteMap
 import app.paceon.core.model.TrackPoint
 import app.paceon.core.network.CommentDto
 import app.paceon.core.network.FeedItem
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -117,11 +119,15 @@ internal class RemoteActivityViewModel @Inject constructor(
         comments.refresh()
     }
 
+    private var kudosJob: Job? = null
+
+    /** Taps during a request are ignored, so two requests never race and leave the server out of step with the button. */
     fun toggleKudos() {
         val current = item ?: return
+        if (kudosJob?.isActive == true) return
         val given = !current.kudoed
         item = current.withKudos(given)
-        viewModelScope.launch {
+        kudosJob = viewModelScope.launch {
             try {
                 social.setKudos(activityId, given)
                 kudos.refresh()
@@ -251,15 +257,8 @@ private fun Details(viewModel: RemoteActivityViewModel, item: FeedItem, onOpenUs
         if (a.description.isNotBlank()) Text(a.description, style = MaterialTheme.typography.bodyLarge)
         ActivityStatRow(a.type, a.distanceM, a.movingTimeS, a.elapsedTimeS, a.maxSpeedMps, a.elevGainM, a.elevLossM)
         if (a.gymSets.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.gym_sets), style = MaterialTheme.typography.titleMedium)
-                a.gymSets.forEach { set ->
-                    Text(
-                        set.weightKg?.let { stringResource(R.string.gym_set_weighted, set.exercise, set.reps, formatWeight(it)) }
-                            ?: stringResource(R.string.gym_set, set.exercise, set.reps),
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                }
+            Section(stringResource(DesignR.string.gym_sets)) {
+                a.gymSets.forEach { GymSetRow(it.exercise, it.reps, it.weightKg) }
             }
         }
         KudosButton(item, isOwn = item.owner.id == viewModel.ownUserId, onToggle = viewModel::toggleKudos)

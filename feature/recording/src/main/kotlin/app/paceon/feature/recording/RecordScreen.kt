@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -70,6 +71,7 @@ internal fun RecordScreen(onFinished: (activityId: String) -> Unit, viewModel: R
     val state by viewModel.state.collectAsStateWithLifecycle()
     val styleUrl by viewModel.mapStyleUrl.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshPermission() }
+    LaunchedEffect(viewModel) { viewModel.savedActivity.collect(onFinished) }
 
     when (val s = state) {
         RecordingState.Loading -> Unit
@@ -81,7 +83,7 @@ internal fun RecordScreen(onFinished: (activityId: String) -> Unit, viewModel: R
                 PermissionContent(viewModel::refreshPermission)
             }
         }
-        is RecordingState.Active -> ActiveContent(s, styleUrl, viewModel, onFinished)
+        is RecordingState.Active -> ActiveContent(s, styleUrl, viewModel)
     }
 }
 
@@ -96,8 +98,9 @@ private fun PermissionContent(onResult: () -> Unit) {
         asked = true
         onResult()
     }
-    // After a denial Android stops showing the dialog; only the app settings can grant it then.
-    val blocked = asked && activity != null &&
+    // After a denial Android may stop showing the dialog; then only the app settings can grant it. A dismissed
+    // dialog looks the same to the app, so "Allow" stays next to the settings button.
+    val maybeBlocked = asked && activity != null &&
         !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.ACCESS_FINE_LOCATION)
 
     Column(
@@ -112,10 +115,9 @@ private fun PermissionContent(onResult: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        if (blocked) {
-            Button(onClick = { activity?.openAppSettings() }) { Text(stringResource(R.string.permission_open_settings)) }
-        } else {
-            Button(onClick = { launcher.launch(requiredPermissions()) }) { Text(stringResource(R.string.permission_allow)) }
+        Button(onClick = { launcher.launch(requiredPermissions()) }) { Text(stringResource(R.string.permission_allow)) }
+        if (maybeBlocked) {
+            OutlinedButton(onClick = { activity.openAppSettings() }) { Text(stringResource(R.string.permission_open_settings)) }
         }
     }
 }
@@ -184,7 +186,6 @@ private fun ActiveContent(
     state: RecordingState.Active,
     styleUrl: String?,
     viewModel: RecordViewModel,
-    onFinished: (String) -> Unit,
 ) {
     var confirmFinish by rememberSaveable { mutableStateOf(false) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
@@ -207,7 +208,7 @@ private fun ActiveContent(
             } else {
                 GpsLine(state.gps, state.accuracyM)
             }
-            Stat(R.string.stat_time, formatDuration(state.activeMsAt(now) / 1000), large = true)
+            Stat(R.string.record_time, formatDuration(state.activeMsAt(now) / 1000), large = true)
             Row(Modifier.fillMaxWidth()) {
                 Stat(R.string.stat_distance, formatDistance(state.distanceM), Modifier.weight(1f))
                 Stat(
@@ -248,7 +249,7 @@ private fun ActiveContent(
             confirmButton = {
                 TextButton(onClick = {
                     confirmFinish = false
-                    viewModel.finish(save = true, onSaved = onFinished)
+                    viewModel.finish(save = true)
                 }) { Text(stringResource(R.string.save)) }
             },
             dismissButton = {
@@ -270,7 +271,7 @@ private fun ActiveContent(
             confirmButton = {
                 TextButton(onClick = {
                     confirmDiscard = false
-                    viewModel.finish(save = false, onSaved = onFinished)
+                    viewModel.finish(save = false)
                 }) { Text(stringResource(R.string.discard), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {

@@ -98,6 +98,27 @@ class RecorderTest {
     }
 
     @Test
+    fun systemRestartAfterProcessDeath_resumesRecording() = runBlocking {
+        val start = System.currentTimeMillis() - 60_000
+        db.activityDao().upsert(recordedRun("run", start))
+        db.recordingSessionDao().upsert(RecordingSessionEntity("run", RecordingStatus.RECORDING, 0, start))
+        val events = MutableSharedFlow<LocationEvent>()
+        val location = object : LocationSource(context) {
+            override fun updates(intervalMs: Long): Flow<LocationEvent> = events
+        }
+        val recorder = Recorder(context, db, location, SettingsRepository(context), FakeSync())
+        assertTrue((recorder.state.first { it != RecordingState.Loading } as RecordingState.Active).paused)
+        recorder.serviceRunning = true // the test app is not a Hilt app, so RecordingService could not get its Recorder
+
+        recorder.onServiceRestarted()
+
+        recorder.state.first { !(it as RecordingState.Active).paused }
+        events.subscriptionCount.first { it > 0 }
+        assertEquals(RecordingStatus.RECORDING, db.recordingSessionDao().get()?.status)
+        recorder.finish(save = false)
+    }
+
+    @Test
     fun startPauseResumeFinish_pauseStoresBufferedPoints_resumeStartsNewSegment() = runBlocking {
         val events = MutableSharedFlow<LocationEvent>(extraBufferCapacity = 64)
         val location = object : LocationSource(context) {

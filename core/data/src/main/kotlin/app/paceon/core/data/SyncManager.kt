@@ -15,6 +15,6 @@ interface SyncManager {
     /** Stops syncing. Local data and its sync state stay, so the same account continues where it left off. */
     suspend fun onLoggedOut()
 
-    /** A different account signed in: stops syncing and marks every local activity for upload to it. */
+    /** A different account signed in: stops syncing and keeps every local activity local until it is edited. */
     suspend fun onAccountChanged()
 }

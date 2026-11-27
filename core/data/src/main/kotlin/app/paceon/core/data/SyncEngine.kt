@@ -64,8 +64,8 @@ class SyncEngine @Inject constructor(
     }
 
     /**
-     * A different account signed in: every local activity is uploaded to it. Pending deletions stay,
-     * so nothing deleted here comes back; foreign ids answer 404 and clear.
+     * A different account signed in: local activities stay on this device until edited (then uploaded
+     * to the new account). Pending deletions stay, so nothing deleted here comes back; foreign ids answer 404 and clear.
      */
     suspend fun resetSyncState() = lock.withLock {
         activityDao.resetSyncState()

@@ -32,6 +32,8 @@ answer was lost). Auth endpoints and `DELETE /me` are rate limited (10 requests/
 `TokenPair = {accessToken, refreshToken, accessExpiresAt}`.
 Validation: `username` `^[a-z0-9_]{3,30}$`, `password` 10–128 characters, email ≤ 254.
 Mail links point to `${PUBLIC_BASE_URL}`; verification links live 24 h, reset links 1 h.
+Each account gets at most one mail per kind (verification, reset, "account already exists") per 5 minutes;
+a request inside that window answers the same but sends nothing, and the previous link stays valid.
 
 ## Account and profile
 
@@ -189,5 +191,5 @@ PUBLIC profile, PRIVATE default activity visibility and `hideStartFinishM` 200.
   every 6 h, and on "Sync now". Only while signed in.
 - Logout keeps local activities and their sync state (versions, cursor), so signing in to the same
   account again continues incrementally. Signing in to a different account sets every activity to
-  `dirty = 1, remote_version = null` and clears the cursor. Pending deletions stay either way, so
-  nothing deleted on this device comes back.
+  `dirty = 0, remote_version = null` (nothing is uploaded to it unasked; editing an activity uploads it
+  in full) and clears the cursor. Pending deletions stay either way, so nothing deleted on this device comes back.

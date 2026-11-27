@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource, EntityManager, In } from 'typeorm';
-import { apiError, notFound } from '../common.js';
+import { advisoryLock, apiError, notFound } from '../common.js';
 import { ActivityDto, ChangesPage, PutActivityRequest, RemoteActivity, SyncResult, TrackPointDto } from '../dto.js';
 import { Activity, GymSet, User } from '../entities.js';
 import { activityVisibleTo, FILTERED_TRACK_SQL, isFollower, PointRow, RAW_TRACK_SQL, toPoint } from './privacy.js';
@@ -22,7 +22,7 @@ export class ActivitiesService {
     if (problem) throw apiError(400, 'VALIDATION_FAILED', problem);
 
     return this.ds.transaction(async (m) => {
-      await lockUser(m, userId);
+      await advisoryLock(m, userId);
       const existing = await m.findOneBy(Activity, { id });
       if (!existing) {
         await m.insert(Activity, { id, userId, version: 1, hasTrack: !!points?.length, ...columns(activity) });
@@ -51,7 +51,7 @@ export class ActivitiesService {
   /** Keeps a tombstone so other installations learn about the deletion; its kudos, comments and notifications go. */
   async delete(userId: string, id: string): Promise<void> {
     await this.ds.transaction(async (m) => {
-      await lockUser(m, userId);
+      await advisoryLock(m, userId);
       const existing = await m.findOneBy(Activity, { id });
       if (!existing || existing.userId !== userId) throw notFound();
       if (existing.deleted) return;
@@ -130,11 +130,6 @@ export class ActivitiesService {
   private async remote(m: EntityManager, a: Activity): Promise<RemoteActivity> {
     return remoteOf(a, (await loadSets(m, [a.id])).get(a.id));
   }
-}
-
-/** Serializes one user's writes so change_seq order equals commit order for the change feed. */
-async function lockUser(m: EntityManager, userId: string): Promise<void> {
-  await m.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [userId]);
 }
 
 function columns(a: ActivityDto) {

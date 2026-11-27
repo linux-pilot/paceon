@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import { JwtService } from '@nestjs/jwt';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 
 export type ErrorCode =
   | 'USERNAME_TAKEN'
@@ -36,6 +36,14 @@ export const UuidParam = new ParseUUIDPipe({ errorHttpStatusCode: HttpStatus.NOT
 
 export const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 export const randomToken = () => randomBytes(32).toString('base64url');
+
+/**
+ * Holds a Postgres advisory lock on `key` until the transaction ends. A user id serializes that user's
+ * activity writes (change_seq order = commit order); a refresh-token family id serializes its rotation and revocation.
+ */
+export async function advisoryLock(m: EntityManager, key: string): Promise<void> {
+  await m.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [key]);
+}
 
 /** Postgres unique_violation, optionally on a specific constraint. */
 export function isUniqueViolation(e: unknown, constraint?: string): boolean {

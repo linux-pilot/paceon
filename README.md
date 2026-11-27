@@ -4,11 +4,12 @@ Paceon is an independent, open-source Android app for recording and analysing ru
 hikes and workouts. It records GPS on the phone itself, keeps your data on the device, and needs no
 external fitness platform, wearable ecosystem or proprietary map key.
 
-> **Status:** early development (Phase 5 — backend + accounts). GPS recording with live map, manual
+> **Status:** early development (Phase 6 — social). GPS recording with live map, manual
 > activities, gym workouts, activity history and details, GPX/TCX/FIT import and export, the Home
-> dashboard, analytics with personal records, the training calendar with planned workouts, and
-> optional accounts on a self-hosted Paceon server (profiles, privacy, sync) work; social features
-> are not implemented yet.
+> dashboard, analytics with personal records, the training calendar with planned workouts,
+> optional accounts on a self-hosted Paceon server (profiles, privacy, sync), and social features
+> (follows, feed, kudos, comments, notifications, people search) work; clubs and challenges are not
+> implemented yet.
 > See [CHANGELOG.md](CHANGELOG.md).
 
 ## Building
@@ -110,7 +111,7 @@ Key decisions:
   acknowledges a change. Activities carry client UUIDs (idempotent uploads), a server version and a
   dirty flag (Room v6); conflicts are resolved by the newer edit, tracks are immutable once
   uploaded, deletions travel as tombstones. Logout keeps local data and its sync state; signing in
-  to a different account marks everything for upload to it.
+  to a different account uploads nothing unasked: local activities stay on the device until edited.
 - **Privacy is enforced by the server**: private and followers-only activities are 404 for other
   users, and tracks shown to others have the start/finish radius and privacy zones cut out in SQL
   (PostGIS) before they leave the API. Owners always get their raw data.

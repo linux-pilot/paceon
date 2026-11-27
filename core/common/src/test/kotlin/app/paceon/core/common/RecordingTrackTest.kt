@@ -70,6 +70,18 @@ class RecordingTrackTest {
     }
 
     @Test
+    fun spikesInterleavedWithJitter_doNotCountAsPersistentJump() {
+        val track = runTrack()
+        track.add(fix(0, 0.0))
+        // Waiting at a light: multipath spikes (500 m off, too fast for any step here) alternate with fixes at the real position.
+        val results = (1..MAX_CONSECUTIVE_JUMPS).flatMap { i -> listOf(track.add(fix(2 * i - 1, 500.0)), track.add(fix(2 * i, 1.0))) }
+
+        assertEquals(List(2 * MAX_CONSECUTIVE_JUMPS) { null }, results)
+        assertEquals(0, track.lastPoint!!.segment)
+        assertEquals(0.0, track.lastPoint!!.lat - fix(0, 0.0).lat, 0.0)
+    }
+
+    @Test
     fun signalGapAndPause_startNewSegments() {
         val track = runTrack()
         track.add(fix(0, 0.0))

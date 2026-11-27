@@ -131,7 +131,7 @@ class SyncEngineTest {
     }
 
     @Test
-    fun foreignId_404_staysLocalUntilAccountChanges() = runBlocking {
+    fun foreignId_404_staysLocalUntilEdited_evenAfterAccountChange() = runBlocking {
         db.activityDao().upsert(activity("a"))
         db.trackPointDao().insertAll(track(2).mapIndexed { seq, p -> p.toEntity("a", seq) })
         server.enqueue(MockResponse.Builder().code(404).build())
@@ -141,7 +141,9 @@ class SyncEngineTest {
 
         assertFalse("not re-uploaded with its track every run", db.activityDao().getById("a")!!.dirty)
         engine.resetSyncState()
-        assertTrue("uploaded to the next account", db.activityDao().getById("a")!!.dirty)
+        val afterSwitch = db.activityDao().getById("a")!!
+        assertFalse("never uploaded to another account unasked", afterSwitch.dirty)
+        assertNull(afterSwitch.remoteVersion)
     }
 
     @Test

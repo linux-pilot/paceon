@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (audit 5)
+- GPS recording: a fix at the last position now resets the jump counter, so GPS spikes alternating
+  with normal fixes (e.g. waiting at a traffic light) no longer open a stray one-point segment and drop
+  the next real fixes.
+- Android sync: signing in to a different account no longer uploads every local activity to it (with
+  that account's privacy zones instead of the owner's); activities stay local until edited.
+- Backend: at most one verification, reset or "account exists" mail per account and kind every
+  5 minutes, so the auth endpoints can no longer mail-bomb an address and burn the SMTP quota.
+- Backend: one advisory-lock helper replaces two copies; README status updated to Phase 6.
+- Recorder test for resuming a recording when Android restarts the service after killing the app.
+
 ### Fixed (audit 4)
 - Social screens (activity, profile, lists, notifications, search) leave when the account changes,
   so a tab's saved back stack can no longer show the previous account's data after signing out or in.

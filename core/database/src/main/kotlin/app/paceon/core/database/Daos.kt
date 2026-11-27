@@ -48,8 +48,11 @@ interface ActivityDao {
     @Query("UPDATE activity SET dirty = 0 WHERE id = :id AND updated_at = :sentUpdatedAt")
     suspend fun markLocalOnly(id: String, sentUpdatedAt: Long)
 
-    /** A different account signed in: everything is uploaded to it. */
-    @Query("UPDATE activity SET dirty = 1, remote_version = NULL")
+    /**
+     * A different account signed in: nothing is uploaded to it unasked (it may be another person, whose
+     * privacy zones would not cover this account's tracks). Activities stay local until edited.
+     */
+    @Query("UPDATE activity SET dirty = 0, remote_version = NULL")
     suspend fun resetSyncState()
 }
 

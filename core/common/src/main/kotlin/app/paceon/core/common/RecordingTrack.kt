@@ -62,7 +62,10 @@ class RecordingTrack(private val maxSpeedMps: Double, restored: List<TrackPoint>
         if (newSegmentPending) return accept(fix, segment = last.segment + 1)
 
         val d = haversineM(last.lat, last.lon, fix.lat, fix.lon)
-        if (d < max(MIN_STEP_M, accuracy / 2.0)) return null
+        if (d < max(MIN_STEP_M, accuracy / 2.0)) {
+            jumps = 0 // still at the last point: the jumps so far were spikes, not a real move
+            return null
+        }
         val dtMs = fix.time - last.time
         if (d * 1000 / dtMs > maxSpeedMps) {
             return if (++jumps < MAX_CONSECUTIVE_JUMPS) null else accept(fix, segment = last.segment + 1)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { refreshDecision, REUSE_GRACE_MS } from './tokens.js';
+import { MAIL_INTERVAL_MS, MailLimiter, refreshDecision, REUSE_GRACE_MS } from './tokens.js';
 
 const now = new Date('2026-01-01T00:00:00Z');
 const later = new Date('2026-01-02T00:00:00Z');
@@ -24,5 +24,16 @@ describe('refresh token rotation', () => {
     expect(refreshDecision({ usedAt: null, revokedAt: earlier, expiresAt: later }, now)).toBe('invalid');
     expect(refreshDecision({ usedAt: earlier, revokedAt: earlier, expiresAt: later }, now)).toBe('invalid');
     expect(refreshDecision({ usedAt: null, revokedAt: null, expiresAt: now }, now)).toBe('invalid');
+  });
+});
+
+describe('mail limiter', () => {
+  it('allows one mail per key per interval, independently per key', () => {
+    const limiter = new MailLimiter();
+    expect(limiter.allow('RESET:a', 0)).toBe(true);
+    expect(limiter.allow('RESET:a', MAIL_INTERVAL_MS - 1)).toBe(false);
+    expect(limiter.allow('VERIFY:a', MAIL_INTERVAL_MS - 1)).toBe(true);
+    expect(limiter.allow('RESET:a', MAIL_INTERVAL_MS)).toBe(true);
+    expect(limiter.allow('VERIFY:a', MAIL_INTERVAL_MS)).toBe(false);
   });
 });

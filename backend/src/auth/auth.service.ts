@@ -2,13 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import argon2 from 'argon2';
-import { DataSource, EntityManager, IsNull, MoreThan } from 'typeorm';
-import { apiError, isUniqueViolation, randomToken, sha256 } from '../common.js';
+import { DataSource, IsNull, MoreThan } from 'typeorm';
+import { advisoryLock, apiError, isUniqueViolation, randomToken, sha256 } from '../common.js';
 import { config } from '../config.js';
 import { TokenPair } from '../dto.js';
 import { EmailToken, EmailTokenPurpose, RefreshToken, User } from '../entities.js';
 import { MailService } from '../mail.service.js';
-import { ACCESS_TTL_S, REFRESH_TTL_MS, refreshDecision, RESET_TTL_MS, VERIFY_TTL_MS } from './tokens.js';
+import { ACCESS_TTL_S, MailLimiter, REFRESH_TTL_MS, refreshDecision, RESET_TTL_MS, VERIFY_TTL_MS } from './tokens.js';
 
 export const hashPassword = (password: string) => argon2.hash(password, { type: argon2.argon2id });
 
@@ -16,6 +16,8 @@ export const hashPassword = (password: string) => argon2.hash(password, { type: 
 export class AuthService {
   // Verified against when the email is unknown so both paths cost the same.
   private readonly dummyHash = hashPassword(randomToken());
+  // Checked before a new token replaces the old one, so a suppressed mail leaves the previous link working.
+  private readonly mailLimiter = new MailLimiter();
 
   constructor(
     private readonly ds: DataSource,
@@ -58,6 +60,7 @@ export class AuthService {
 
   /** A password reset also verifies the email, so it recovers verified and unverified accounts alike. */
   private sendAccountExists(user: User): void {
+    if (!this.mailLimiter.allow(`EXISTS:${user.id}`)) return;
     void this.mail.send({
       to: user.email,
       subject: 'Your Paceon account',
@@ -71,6 +74,7 @@ export class AuthService {
   }
 
   private async sendVerification(user: User): Promise<void> {
+    if (!this.mailLimiter.allow(`VERIFY:${user.id}`)) return;
     const token = await this.createEmailToken(user.id, 'VERIFY', VERIFY_TTL_MS);
     const link = `${config().publicBaseUrl}/api/v1/auth/verify-email?token=${token}`;
     void this.mail.send({
@@ -102,7 +106,7 @@ export class AuthService {
       found &&
       (await this.ds.transaction(async (m) => {
         // Claim and successor insert under the family lock: a concurrent revocation sees both or neither.
-        await lockFamily(m, found.familyId);
+        await advisoryLock(m, found.familyId);
         const token = await m.findOneBy(RefreshToken, { id: found.id });
         const decision = refreshDecision(token, new Date());
         if (decision === 'rotate') {
@@ -122,7 +126,7 @@ export class AuthService {
     const token = await this.refreshTokens.findOneBy({ tokenHash: sha256(refreshToken) });
     if (!token) return;
     await this.ds.transaction(async (m) => {
-      await lockFamily(m, token.familyId);
+      await advisoryLock(m, token.familyId);
       await m.update(RefreshToken, { familyId: token.familyId, revokedAt: IsNull() }, { revokedAt: new Date() });
     });
   }
@@ -130,6 +134,7 @@ export class AuthService {
   async requestPasswordReset(email: string): Promise<void> {
     const user = await this.users.findOneBy({ email: normalizeEmail(email) });
     if (!user) return;
+    if (!this.mailLimiter.allow(`RESET:${user.id}`)) return;
     const token = await this.createEmailToken(user.id, 'RESET', RESET_TTL_MS);
     const link = `${config().publicBaseUrl}/api/v1/auth/password-reset?token=${token}`;
     void this.mail.send({
@@ -154,7 +159,7 @@ export class AuthService {
         'SELECT DISTINCT family_id FROM refresh_tokens WHERE user_id = $1 AND revoked_at IS NULL ORDER BY family_id',
         [userId],
       );
-      for (const { family_id } of families) await lockFamily(m, family_id);
+      for (const { family_id } of families) await advisoryLock(m, family_id);
       await m.update(User, userId, { passwordHash });
       // The reset link proves ownership of the email.
       await m.update(User, { id: userId, emailVerifiedAt: IsNull() }, { emailVerifiedAt: new Date() });
@@ -194,8 +199,3 @@ export class AuthService {
 }
 
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
-
-/** Serializes rotation and revocation of one refresh-token family until the transaction ends. */
-async function lockFamily(m: EntityManager, familyId: string): Promise<void> {
-  await m.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [familyId]);
-}

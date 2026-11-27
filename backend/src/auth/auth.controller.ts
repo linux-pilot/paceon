@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Post, Query, Res, UseGuards } from '@n
 import { ApiBody, ApiConsumes, ApiProduces, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import type { Response } from 'express';
-import { apiError } from '../common.js';
+import { apiError, singleQuery } from '../common.js';
 import { EmailRequest, LoginRequest, RefreshRequest, RegisterRequest, TokenPair } from '../dto.js';
 import { AuthService } from './auth.service.js';
 import { page, PAGE_HEADERS } from './pages.js';
@@ -23,7 +23,8 @@ export class AuthController {
 
   @Get('verify-email')
   @ApiProduces('text/html')
-  async verifyEmail(@Query('token') token: string | undefined, @Res() res: Response): Promise<void> {
+  async verifyEmail(@Query('token') rawToken: string | undefined, @Res() res: Response): Promise<void> {
+    const token = singleQuery(rawToken, 'token');
     const ok = !!token && (await this.auth.verifyEmail(token));
     res.status(ok ? 200 : 400).set(PAGE_HEADERS);
     res.send(ok ? page('Email confirmed', 'Your Paceon account is ready. Sign in from the app.') : page('Link expired', EXPIRED));
@@ -55,7 +56,8 @@ export class AuthController {
 
   @Get('password-reset')
   @ApiProduces('text/html')
-  async resetForm(@Query('token') token: string | undefined, @Res() res: Response): Promise<void> {
+  async resetForm(@Query('token') rawToken: string | undefined, @Res() res: Response): Promise<void> {
+    const token = singleQuery(rawToken, 'token');
     const ok = !!token && (await this.auth.isResetTokenValid(token));
     res.status(ok ? 200 : 400).set(PAGE_HEADERS);
     res.send(ok ? page('New password', 'Choose a new password for your Paceon account.', {}) : page('Link expired', EXPIRED));
@@ -66,7 +68,8 @@ export class AuthController {
   @ApiQuery({ name: 'token', required: false })
   @ApiConsumes('application/json', 'application/x-www-form-urlencoded')
   @ApiBody({ schema: { oneOf: [{ $ref: '#/components/schemas/EmailRequest' }, { type: 'object', properties: { password: { type: 'string' } } }] } })
-  async passwordReset(@Query('token') token: string | undefined, @Body() body: Record<string, unknown>, @Res() res: Response): Promise<void> {
+  async passwordReset(@Query('token') rawToken: string | undefined, @Body() body: Record<string, unknown>, @Res() res: Response): Promise<void> {
+    const token = singleQuery(rawToken, 'token');
     if (token === undefined) {
       const { email, ...rest } = body ?? {};
       if (typeof email !== 'string' || email.length > 254 || Object.keys(rest).length) throw apiError(400, 'VALIDATION_FAILED', 'Body must be {email}');

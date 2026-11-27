@@ -134,6 +134,19 @@ private fun Activity.openAppSettings() =
 private fun IdleContent(viewModel: RecordViewModel, preview: Preview, styleUrl: String?) {
     val context = LocalContext.current
     val title = defaultTitle(viewModel.selectedType)
+    // Location may have been granted elsewhere, skipping PermissionContent; the notification is optional.
+    val notifyLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        viewModel.start(title)
+    }
+    val onStart = {
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notifyLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            viewModel.start(title)
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         MapArea(styleUrl, route = emptyList(), position = preview.fix, Modifier.weight(1f))
         Panel {
@@ -158,7 +171,7 @@ private fun IdleContent(viewModel: RecordViewModel, preview: Preview, styleUrl: 
             }
             // Starting before the first fix is fine: points are recorded as soon as GPS locks on.
             Button(
-                onClick = { viewModel.start(title) },
+                onClick = onStart,
                 enabled = preview.gpsEnabled,
                 modifier = Modifier.fillMaxWidth().height(56.dp),
             ) { Text(stringResource(R.string.start), style = MaterialTheme.typography.titleMedium) }

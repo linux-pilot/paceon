@@ -2,7 +2,6 @@ package app.paceon.feature.activities
 
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
-import androidx.navigation.NavOptionsBuilder
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import kotlinx.serialization.Serializable
@@ -23,8 +22,7 @@ import kotlinx.serialization.Serializable
 @Serializable internal data class PlannedWorkoutEditRoute(val id: String? = null, val epochDay: Long)
 
 /** Opens an activity's details from another feature (e.g. after saving a recording). */
-fun NavController.navigateToActivity(id: String, builder: NavOptionsBuilder.() -> Unit = {}) =
-    navigate(ActivityDetailRoute(id), builder)
+fun NavController.navigateToActivity(id: String) = navigate(ActivityDetailRoute(id))
 
 fun NavGraphBuilder.activitiesGraph(navController: NavController) {
     navigation<ActivitiesGraph>(startDestination = ActivityListRoute) {

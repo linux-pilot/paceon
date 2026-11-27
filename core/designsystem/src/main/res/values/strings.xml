@@ -1,4 +1,5 @@
 <resources>
+    <string name="navigate_back">Back</string>
     <string name="type_run">Run</string>
     <string name="type_ride">Ride</string>
     <string name="type_walk">Walk</string>

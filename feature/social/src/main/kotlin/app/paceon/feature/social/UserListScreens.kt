@@ -22,6 +22,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import app.paceon.core.data.AccountException
 import app.paceon.core.data.SocialRepository
+import app.paceon.core.designsystem.BackTopBar
 import app.paceon.core.network.UserSummary
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
@@ -118,12 +119,15 @@ internal class FollowRequestsViewModel @Inject constructor(private val social: S
     }
 
     fun answer(user: UserSummary, accept: Boolean) {
+        // Removed before the call, so a second tap on the same row can't send another answer.
+        if (requests.items?.none { it.id == user.id } != false) return
+        requests.update { list -> list.filterNot { it.id == user.id } }
         viewModelScope.launch {
             try {
                 if (accept) social.acceptFollowRequest(user.id) else social.declineFollowRequest(user.id)
-                requests.update { list -> list.filterNot { it.id == user.id } }
             } catch (e: AccountException) {
                 notice = e
+                requests.refresh()
             }
         }
     }

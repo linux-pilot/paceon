@@ -40,6 +40,7 @@ import androidx.navigation.toRoute
 import app.paceon.core.data.ActivityRepository
 import app.paceon.core.database.PlannedWorkoutEntity
 import app.paceon.core.designsystem.labelRes
+import app.paceon.core.designsystem.Section
 import app.paceon.core.model.ActivityType
 import app.paceon.core.model.Metric
 import app.paceon.core.model.metrics
@@ -209,7 +210,7 @@ private fun PlanFields(
         modifier.verticalScroll(rememberScrollState()).imePadding().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        Section(R.string.field_type) {
+        Section(stringResource(R.string.field_type)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ActivityType.entries.forEach { type ->
                     FilterChip(
@@ -228,7 +229,7 @@ private fun PlanFields(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        Section(R.string.field_date) {
+        Section(stringResource(R.string.field_date)) {
             PlanDatePicker(form.epochDay) { day -> onChange { it.copy(epochDay = day) } }
         }
         if (Metric.DISTANCE in form.type.metrics) {
@@ -236,7 +237,7 @@ private fun PlanFields(
                 form.distanceKm, R.string.field_target_distance, showErrors && form.distanceInvalid, Modifier.fillMaxWidth(), decimal = true,
             ) { v -> onChange { it.copy(distanceKm = v) } }
         }
-        Section(R.string.field_target_duration) {
+        Section(stringResource(R.string.field_target_duration)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val error = showErrors && form.durationInvalid
                 NumberField(form.hours, R.string.field_hours, error, Modifier.weight(1f)) { v -> onChange { it.copy(hours = v) } }

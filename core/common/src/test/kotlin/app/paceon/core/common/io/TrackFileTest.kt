@@ -121,6 +121,32 @@ class TrackFileTest {
     }
 
     @Test
+    fun fit_compressedTimestampHeaders_addOffsetWithRollover() {
+        val data = ByteArrayOutputStream()
+        fun u32(v: Long) = repeat(4) { data.write((v shr (8 * it)).toInt()) }
+        val base = 1_000_000_010L // FIT seconds; low 5 bits = 10
+        // Local 0: record with timestamp(253); local 1: record without it, for compressed-timestamp headers.
+        data.write(byteArrayOf(0x40, 0, 0, 20, 0, 3, 253.toByte(), 4, 0x86.toByte(), 0, 4, 0x85.toByte(), 1, 4, 0x85.toByte()))
+        data.write(0x00); u32(base); u32(600_000_000); u32(100_000_000)
+        data.write(byteArrayOf(0x41, 0, 0, 20, 0, 2, 0, 4, 0x85.toByte(), 1, 4, 0x85.toByte()))
+        data.write(0x80 or (1 shl 5) or 15); u32(600_000_100); u32(100_000_000) // 15 >= 10: same 32 s window
+        data.write(0x80 or (1 shl 5) or 3); u32(600_000_200); u32(100_000_000) // 3 < 15: rolls over, +32 s
+        val body = data.toByteArray()
+        val file = ByteArrayOutputStream().apply {
+            write(byteArrayOf(12, 0x20, 0x54, 0x08))
+            repeat(4) { write(body.size shr (8 * it)) }
+            write(".FIT".toByteArray())
+            write(body)
+        }.toByteArray()
+        val crc = fitCrc(file, 0, file.size)
+
+        val track = parseFit(file + byteArrayOf(crc.toByte(), (crc shr 8).toByte()))
+
+        val expected = listOf(base, 1_000_000_015L, 1_000_000_035L).map { (it + 631_065_600L) * 1000 }
+        assertEquals(expected, track.points.map { it.time })
+    }
+
+    @Test
     fun detectsFormatByContent() {
         val gpx = "\uFEFF<?xml version=\"1.0\"?>\n<!-- exported -->\n<gpx version=\"1.1\"><trk/></gpx>"
         val tcx = """<?xml version="1.0"?><tcx:TrainingCenterDatabase xmlns:tcx="x"/>"""

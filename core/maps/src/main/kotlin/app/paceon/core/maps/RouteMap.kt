@@ -1,5 +1,6 @@
 package app.paceon.core.maps
 
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -7,7 +8,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -15,6 +18,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.paceon.core.model.TrackPoint
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -39,6 +46,9 @@ private const val POSITION_SOURCE = "paceon-position"
 private const val INK = "#2E2F33"
 private const val CASING = "#FFFFFF"
 private const val FOLLOW_ZOOM = 16.0
+
+/** A growing (recording) route is redrawn at most this often; a replaced route is drawn at once. */
+private const val ROUTE_REDRAW_MS = 5_000L
 
 /**
  * MapLibre map drawing [route] (one line per segment, so pauses show as gaps) and an optional
@@ -118,9 +128,21 @@ fun RouteMap(
     val loadedMap = map
     val loadedStyle = style
     if (loadedMap != null && loadedStyle != null) {
-        LaunchedEffect(loadedStyle, route) {
-            loadedStyle.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)?.setGeoJson(route.toFeature())
-            if (!followPosition) loadedMap.fit(route)
+        val currentRoute by rememberUpdatedState(route)
+        val currentFollow by rememberUpdatedState(followPosition)
+        LaunchedEffect(loadedStyle) {
+            var drawn = emptyList<TrackPoint>()
+            var drawnAt = 0L
+            // collectLatest: a newer route cancels the pending wait, so the latest state is always drawn.
+            snapshotFlow { currentRoute }.collectLatest { r ->
+                val grew = drawn.isNotEmpty() && r.size > drawn.size && r[drawn.size - 1] == drawn.last()
+                if (grew) delay(drawnAt + ROUTE_REDRAW_MS - SystemClock.uptimeMillis())
+                val feature = withContext(Dispatchers.Default) { r.toFeature() }
+                loadedStyle.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)?.setGeoJson(feature)
+                if (!currentFollow) loadedMap.fit(r)
+                drawn = r
+                drawnAt = SystemClock.uptimeMillis()
+            }
         }
         LaunchedEffect(loadedStyle, position) {
             val source = loadedStyle.getSourceAs<GeoJsonSource>(POSITION_SOURCE)

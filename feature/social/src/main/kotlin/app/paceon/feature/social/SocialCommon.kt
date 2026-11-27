@@ -20,13 +20,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,7 +37,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -55,7 +51,6 @@ import app.paceon.core.common.formatSpeed
 import app.paceon.core.data.AccountError
 import app.paceon.core.data.AccountException
 import app.paceon.core.data.SocialRepository
-import app.paceon.core.data.zoneOf
 import app.paceon.core.designsystem.EmptyState
 import app.paceon.core.model.Metric
 import app.paceon.core.model.metrics
@@ -70,9 +65,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.Instant
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
 import javax.inject.Inject
 
 /** Cursor-paged list loaded in [scope]; [load] fetches the page after a cursor (null = first page). */
@@ -94,6 +86,8 @@ internal class Paged<T>(
         private set
 
     private var cursor: String? = null
+    /** Cursor of the last request, so retry() repeats it rather than paging a list a failed refresh replaced. */
+    private var lastRequest: String? = null
     private var generation = 0
     private var job: Job? = null
 
@@ -108,7 +102,7 @@ internal class Paged<T>(
         if (!loading && hasMore && error == null && items != null) fetch(cursor)
     }
 
-    fun retry() = if (items == null) refresh() else fetch(cursor)
+    fun retry() = if (items == null) refresh() else fetch(lastRequest)
 
     fun update(transform: (List<T>) -> List<T>) {
         items = items?.let(transform)
@@ -116,6 +110,7 @@ internal class Paged<T>(
 
     private fun fetch(after: String?) {
         job?.cancel()
+        lastRequest = after
         val current = ++generation
         loading = true
         error = null
@@ -243,19 +238,6 @@ private fun AccountError.messageRes(): Int = when (this) {
 internal fun AccountException.text(): String =
     message?.takeIf { error == AccountError.VALIDATION } ?: stringResource(error.messageRes())
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun BackTopBar(title: String, onBack: () -> Unit) {
-    TopAppBar(
-        title = { Text(title) },
-        navigationIcon = {
-            IconButton(onClick = onBack) {
-                Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.navigate_back))
-            }
-        },
-    )
-}
-
 /** Loads profile photos through the cache of [SocialRepository]; one instance per screen. */
 @HiltViewModel
 internal class AvatarViewModel @Inject constructor(private val social: SocialRepository) : ViewModel() {
@@ -297,10 +279,6 @@ internal fun UserRow(user: UserSummary, onClick: () -> Unit, trailing: (@Composa
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
     )
 }
-
-/** Shown in the activity's own time zone, so a run abroad keeps its local start time. */
-internal fun formatDateTime(epochMs: Long, zoneId: String): String =
-    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).format(Instant.ofEpochMilli(epochMs).atZone(zoneOf(zoneId)))
 
 internal fun relativeTime(epochMs: Long): String =
     DateUtils.getRelativeTimeSpanString(epochMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()

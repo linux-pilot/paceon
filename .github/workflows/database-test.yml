@@ -1,7 +1,7 @@
 name: Database tests
 
 # Emulator run takes ~8 min, so only for changes that can affect persistence: the database module,
-# the persisted enums in core:model, the recorder (recovery), and the Room version in the catalog.
+# the persisted enums in core:model, the recorder (recovery), sync (core:data), and the Room version in the catalog.
 on:
   push:
     branches: [main]
@@ -9,6 +9,7 @@ on:
       - 'core/database/**'
       - 'core/model/**'
       - 'core/location/**'
+      - 'core/data/**'
       - 'core/common/**'
       - 'gradle/libs.versions.toml'
       - '.github/workflows/database-test.yml'
@@ -40,4 +41,4 @@ jobs:
           api-level: 35
           arch: x86_64
           target: google_apis
-          script: ./gradlew :core:database:connectedDebugAndroidTest :core:location:connectedDebugAndroidTest
+          script: ./gradlew :core:database:connectedDebugAndroidTest :core:location:connectedDebugAndroidTest :core:data:connectedDebugAndroidTest

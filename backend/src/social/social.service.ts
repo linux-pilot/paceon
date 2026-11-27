@@ -120,7 +120,7 @@ export class SocialService {
     // shortcut: the display-name ILIKE scans users; add a pg_trgm index if instances grow large.
     const rows: SummaryRow[] = await this.ds.query(
       `SELECT ${summarySql('u', '$1')} FROM users u
-       WHERE u.id <> $1 AND (u.username LIKE $2 OR (u.display_name ILIKE $3 AND ${profileVisibleSql('u', '$1')}))
+       WHERE u.id <> $1 AND u.email_verified_at IS NOT NULL AND (u.username LIKE $2 OR (u.display_name ILIKE $3 AND ${profileVisibleSql('u', '$1')}))
        ORDER BY u.username LIKE $2 DESC, u.username
        LIMIT $4`,
       [viewerId, `${escaped}%`, `%${escaped}%`, limit],
@@ -168,7 +168,8 @@ export class SocialService {
       );
       if (!inserted.length) {
         const [existing] = await m.query('SELECT status FROM follows WHERE follower_id = $1 AND followee_id = $2', [viewerId, userId]);
-        return { status: existing.status };
+        // A concurrent unfollow may have removed the row between the insert and this read.
+        return { status: existing?.status ?? FollowStatus.NONE };
       }
       await notify(m, userId, status === FollowStatus.ACCEPTED ? NotificationType.FOLLOW : NotificationType.FOLLOW_REQUEST, viewerId);
       return { status };

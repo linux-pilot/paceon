@@ -30,6 +30,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -378,7 +379,8 @@ class Recorder @Inject constructor(
         val batch = buffer.toList()
         buffer.clear()
         try {
-            db.trackPointDao().insertAll(batch)
+            // The batch is already out of the buffer; cancellation (stopLocation) must not drop it mid-insert.
+            withContext(NonCancellable) { db.trackPointDao().insertAll(batch) }
         } catch (e: SQLiteException) {
             // Keep the points in memory and retry with the next batch rather than losing them.
             Log.e(TAG, "Could not store ${batch.size} track points", e)

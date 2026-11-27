@@ -32,6 +32,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import app.paceon.core.data.AccountException
 import app.paceon.core.data.SocialRepository
+import app.paceon.core.designsystem.BackTopBar
 import app.paceon.core.network.FeedItem
 import app.paceon.core.network.FollowStatus
 import app.paceon.core.network.PublicUser

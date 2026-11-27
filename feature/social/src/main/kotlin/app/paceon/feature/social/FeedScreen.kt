@@ -40,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.paceon.core.data.AccountException
 import app.paceon.core.data.SocialRepository
+import app.paceon.core.data.formatDateTime
 import app.paceon.core.designsystem.StatItem
 import app.paceon.core.designsystem.StatRow
 import app.paceon.core.designsystem.labelRes

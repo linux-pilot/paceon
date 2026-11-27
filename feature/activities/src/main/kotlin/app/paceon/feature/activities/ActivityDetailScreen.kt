@@ -48,9 +48,11 @@ import app.paceon.core.common.formatDuration
 import app.paceon.core.common.formatElevation
 import app.paceon.core.common.formatPace
 import app.paceon.core.common.formatSpeed
+import app.paceon.core.common.formatWeight
 import app.paceon.core.common.io.TrackFormat
 import app.paceon.core.data.ActivityRepository
 import app.paceon.core.data.SettingsRepository
+import app.paceon.core.data.formatDateTime
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.GymSetEntity
 import app.paceon.core.designsystem.StatItem

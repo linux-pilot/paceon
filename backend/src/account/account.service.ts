@@ -95,7 +95,7 @@ export class AccountService {
     const zip = new ZipArchive({ zlib: { level: 6 } });
     zip.pipe(out);
     // `once` rejects on the archive's 'error' event.
-    const add = async (content: string, name: string) => {
+    const add = async (content: string | Buffer, name: string) => {
       const added = once(zip, 'entry');
       zip.append(content, { name });
       await added;
@@ -104,6 +104,8 @@ export class AccountService {
     const activities = await this.activities.allOf(userId);
     await add(JSON.stringify(activities.map((a) => a.activity), null, 2), 'activities.json');
     await add(JSON.stringify(await this.social.exportData(userId), null, 2), 'social.json');
+    const { photo } = (await this.users.findOne({ where: { id: userId }, select: { id: true, photo: true } })) ?? {};
+    if (photo) await add(photo, 'photo.jpg');
     for (const a of activities) {
       if (a.hasTrack) await add(toGpx(a.activity!, await this.activities.rawTrack(a.id)), `gpx/${a.id}.gpx`);
     }

@@ -5,6 +5,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (audit)
+- Backend: activity uploads with an expired access token answered 413 instead of 401, so the app
+  never refreshed its token and large recorded tracks never synced. Mail is sent without blocking
+  the request; SMTP with a user requires STARTTLS; expired refresh tokens are pruned; unverified
+  accounts older than 24 h release their email and username and are hidden from search; a
+  password reset verifies the email; the data export includes `photo.jpg`; a repeated `token`
+  query parameter answers 400 instead of 500; a follow racing an unfollow no longer answers 500.
+- Android: GPS points being written when recording pauses or finishes are no longer lost; Record
+  asks for the notification permission (Android 13+) on Start when location was granted elsewhere;
+  a manual distance of 0 is stored as no distance (it skewed average pace); a manual start time
+  cannot be in the future; retry after a failed refresh reloads the first page of social lists;
+  answering a follow request twice no longer shows an error; a typed map style URL survives
+  rotation; the live route map redraws a growing route at most every 5 s, off the main thread.
+- `SyncEngineTest` now runs in the emulator CI job; FIT compressed timestamps have a test. Shared
+  `Section`, `BackTopBar`, `formatDateTime` and `formatWeight` replace per-feature copies.
+
 ### Added (Phase 6 — social)
 - Backend: follows with requests for non-public profiles (accept, decline, remove follower;
   switching to PUBLIC accepts pending requests), user search, activity feed with keyset pagination,

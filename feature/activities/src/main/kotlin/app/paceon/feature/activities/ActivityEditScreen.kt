@@ -55,6 +55,7 @@ import app.paceon.core.data.zoneOf
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.GymSetEntity
 import app.paceon.core.designsystem.labelRes
+import app.paceon.core.designsystem.Section
 import app.paceon.core.model.ActivitySource
 import app.paceon.core.model.ActivityType
 import app.paceon.core.model.Metric
@@ -211,7 +212,7 @@ internal class ActivityEditViewModel @Inject constructor(
         val duration = durationS!!
         return edited.copy(
             startTime = startTime,
-            distanceM = distanceKm.decimalOrNull()?.times(1000)?.takeIf { Metric.DISTANCE in metrics },
+            distanceM = distanceKm.decimalOrNull()?.takeIf { it > 0 && Metric.DISTANCE in metrics }?.times(1000),
             movingTimeS = duration,
             elapsedTimeS = duration,
             elevGainM = elevationGainM.decimalOrNull()?.takeIf { Metric.ELEVATION in metrics },
@@ -289,7 +290,7 @@ private fun EditForm(
         modifier.verticalScroll(rememberScrollState()).imePadding().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        Section(R.string.field_type) {
+        Section(stringResource(R.string.field_type)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ActivityType.entries.forEach { type ->
                     FilterChip(
@@ -309,10 +310,10 @@ private fun EditForm(
             modifier = Modifier.fillMaxWidth(),
         )
         if (manual) {
-            Section(R.string.field_start) {
+            Section(stringResource(R.string.field_start)) {
                 StartTimePicker(form.startTime, form.zoneId) { t -> onChange { it.copy(startTime = t) } }
             }
-            Section(R.string.field_duration) {
+            Section(stringResource(R.string.field_duration)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val error = FormError.DURATION in errors
                     NumberField(form.hours, R.string.field_hours, error, Modifier.weight(1f)) { v -> onChange { it.copy(hours = v) } }
@@ -340,7 +341,7 @@ private fun EditForm(
             minLines = 3,
             modifier = Modifier.fillMaxWidth(),
         )
-        Section(R.string.field_visibility) {
+        Section(stringResource(R.string.field_visibility)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Visibility.entries.forEach { visibility ->
                     FilterChip(
@@ -368,7 +369,7 @@ private fun GymSetsEditor(
     fun updateSet(index: Int, transform: (GymSetInput) -> GymSetInput) =
         onChange { f -> f.copy(gymSets = f.gymSets.mapIndexed { i, s -> if (i == index) transform(s) else s }) }
 
-    Section(R.string.gym_sets) {
+    Section(stringResource(R.string.gym_sets)) {
         sets.forEachIndexed { index, set ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
@@ -432,7 +433,7 @@ private fun StartTimePicker(startTime: Long, zoneId: String, onChange: (Long) ->
                 TextButton(onClick = {
                     state.selectedDateMillis?.let { ms ->
                         val date = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
-                        onChange(date.atTime(local.toLocalTime()).atZone(zone).toInstant().toEpochMilli())
+                        onChange(minOf(date.atTime(local.toLocalTime()).atZone(zone).toInstant().toEpochMilli(), System.currentTimeMillis()))
                     }
                     pickDate = false
                 }) { Text(stringResource(R.string.ok)) }
@@ -447,7 +448,7 @@ private fun StartTimePicker(startTime: Long, zoneId: String, onChange: (Long) ->
             onDismissRequest = { pickTime = false },
             confirmButton = {
                 TextButton(onClick = {
-                    onChange(local.with(LocalTime.of(state.hour, state.minute)).toInstant().toEpochMilli())
+                    onChange(minOf(local.with(LocalTime.of(state.hour, state.minute)).toInstant().toEpochMilli(), System.currentTimeMillis()))
                     pickTime = false
                 }) { Text(stringResource(R.string.ok)) }
             },
@@ -476,14 +477,6 @@ internal fun NumberField(
         keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
         modifier = modifier,
     )
-}
-
-@Composable
-internal fun Section(label: Int, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(label), style = MaterialTheme.typography.titleSmall)
-        content()
-    }
 }
 
 @Composable

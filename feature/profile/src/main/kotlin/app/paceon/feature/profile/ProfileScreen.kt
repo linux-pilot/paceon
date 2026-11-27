@@ -65,6 +65,8 @@ import app.paceon.core.data.MAX_DISPLAY_NAME_LENGTH
 import app.paceon.core.data.SocialRepository
 import app.paceon.core.data.SyncManager
 import app.paceon.core.data.SyncStatus
+import app.paceon.core.designsystem.BackTopBar
+import app.paceon.core.designsystem.Section
 import app.paceon.core.data.USERNAME_REGEX
 import app.paceon.core.network.MeDto
 import app.paceon.core.network.PublicUser

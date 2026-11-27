@@ -19,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,6 +36,7 @@ import androidx.navigation.compose.composable
 import app.paceon.core.data.DEFAULT_MAP_STYLE_URL
 import app.paceon.core.data.GPS_INTERVAL_CHOICES_S
 import app.paceon.core.data.SettingsRepository
+import app.paceon.core.designsystem.Section
 import app.paceon.core.network.Session
 import app.paceon.core.network.SessionProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -82,8 +82,8 @@ internal fun SettingsScreen(onSignIn: () -> Unit, onOpenProfile: () -> Unit, vie
     val savedUrl by viewModel.mapStyleUrl.collectAsStateWithLifecycle()
     val interval by viewModel.gpsIntervalS.collectAsStateWithLifecycle()
     val session by viewModel.session.collectAsStateWithLifecycle()
-    var url by rememberSaveable { mutableStateOf("") }
-    LaunchedEffect(savedUrl) { savedUrl?.let { url = it } }
+    // Keyed on the saved value: fills once it loads, yet keeps half-typed text across rotation.
+    var url by rememberSaveable(savedUrl) { mutableStateOf(savedUrl.orEmpty()) }
     val urlValid = isValidStyleUrl(url)
 
     Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.settings_title)) }) }) { padding ->
@@ -145,13 +145,5 @@ internal fun SettingsScreen(onSignIn: () -> Unit, onOpenProfile: () -> Unit, vie
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        content()
     }
 }

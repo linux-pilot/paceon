@@ -43,8 +43,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import app.paceon.core.data.AccountException
+import app.paceon.core.common.formatWeight
 import app.paceon.core.data.SettingsRepository
 import app.paceon.core.data.SocialRepository
+import app.paceon.core.data.formatDateTime
+import app.paceon.core.designsystem.BackTopBar
 import app.paceon.core.designsystem.StatItem
 import app.paceon.core.designsystem.StatRow
 import app.paceon.core.designsystem.labelRes
@@ -57,12 +60,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.text.NumberFormat
 import javax.inject.Inject
 
 private const val MAX_COMMENT_LENGTH = 1000
-
-private fun formatWeight(kg: Double): String = NumberFormat.getNumberInstance().apply { maximumFractionDigits = 2 }.format(kg)
 
 @HiltViewModel
 internal class RemoteActivityViewModel @Inject constructor(

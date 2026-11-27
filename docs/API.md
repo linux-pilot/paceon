@@ -20,14 +20,14 @@ answer was lost). Auth endpoints and `DELETE /me` are rate limited (10 requests/
 
 | Method | Path | Body | Result |
 |---|---|---|---|
-| POST | `/api/v1/auth/register` | `{email, username, password}` | 201 `{}`; sends a verification mail. 409 `EMAIL_TAKEN` / `USERNAME_TAKEN` |
+| POST | `/api/v1/auth/register` | `{email, username, password}` | 201 `{}`; sends a verification mail. 409 `EMAIL_TAKEN` / `USERNAME_TAKEN` (an unverified account older than 24 h no longer holds its email or username; it is deleted) |
 | GET | `/api/v1/auth/verify-email?token=` | — | HTML page (verified / link expired) |
 | POST | `/api/v1/auth/verify-email/resend` | `{email}` | 202 always (no account enumeration) |
 | POST | `/api/v1/auth/login` | `{email, password}` | 200 `TokenPair`; 401 `INVALID_CREDENTIALS`; 403 `EMAIL_NOT_VERIFIED` |
 | POST | `/api/v1/auth/refresh` | `{refreshToken}` | 200 `TokenPair`; 401 `INVALID_TOKEN` |
 | POST | `/api/v1/auth/logout` | `{refreshToken}` | 204 |
 | POST | `/api/v1/auth/password-reset` | `{email}` | 202 always; mails a link |
-| GET/POST | `/api/v1/auth/password-reset?token=` | form `password` | HTML form / result; a reset revokes all sessions |
+| GET/POST | `/api/v1/auth/password-reset?token=` | form `password` | HTML form / result; a reset revokes all sessions and marks the email verified |
 
 `TokenPair = {accessToken, refreshToken, accessExpiresAt}`.
 Validation: `username` `^[a-z0-9_]{3,30}$`, `password` 10–128 characters, email ≤ 254.
@@ -44,7 +44,7 @@ Mail links point to `${PUBLIC_BASE_URL}`; verification links live 24 h, reset li
 | PUT | `/api/v1/me/photo` | raw `image/jpeg`, ≤ 1 MB | 204 |
 | DELETE | `/api/v1/me/photo` | — | 204 |
 | DELETE | `/api/v1/me` | `{password}` | 204; deletes the account and all its data; 401 `INVALID_CREDENTIALS` |
-| GET | `/api/v1/me/export` | — | `application/zip`: `account.json` (Me + privacy zones), `activities.json` (all activities with gym sets), `gpx/<activityId>.gpx` (raw tracks) |
+| GET | `/api/v1/me/export` | — | `application/zip`: `account.json` (Me + privacy zones), `activities.json` (all activities with gym sets), `photo.jpg` (when set), `gpx/<activityId>.gpx` (raw tracks) |
 | GET | `/api/v1/me/privacy-zones` | — | `[PrivacyZone]` |
 | POST | `/api/v1/me/privacy-zones` | `{lat, lon, radiusM (100–2000)}` | `PrivacyZone` (at most 10 per user) |
 | DELETE | `/api/v1/me/privacy-zones/{id}` | — | 204 |
@@ -96,7 +96,8 @@ RemoteActivity  = {id, version, deleted, hasTrack, activity: ActivityDto?}   (ac
 PUT rules:
 - Unknown id → created with version 1. `points` are stored when given (validated like an import:
   coordinates in range, times present and not backwards, ≤ 500 000 points; request body ≤ 50 MB,
-  uncompressed, accepted only with a valid access token — other requests are limited to 100 kB).
+  uncompressed, accepted only with a valid access token — a PUT without one answers 401 before the
+  body is read, so clients refresh and retry; other requests are limited to 100 kB).
   Times (`startTime`, `updatedAt`, point `time`) are ≤ 8.64e15; `setIndex`, `reps`, `segment` ≤ 2³¹−1;
   `hAccuracy`, `vAccuracy`, `speed` are finite, 0–3.4e38; out-of-range values → 400 `VALIDATION_FAILED`.
 - Known id of the caller and `baseVersion == version` → metadata and gym sets replaced, version + 1.

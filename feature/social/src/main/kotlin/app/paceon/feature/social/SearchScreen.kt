@@ -30,6 +30,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.paceon.core.data.AccountException
 import app.paceon.core.data.SocialRepository
+import app.paceon.core.designsystem.BackTopBar
 import app.paceon.core.designsystem.EmptyState
 import app.paceon.core.network.UserSummary
 import dagger.hilt.android.lifecycle.HiltViewModel

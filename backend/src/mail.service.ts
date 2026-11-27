@@ -22,6 +22,7 @@ export class MailService {
           host: smtp.host,
           port: smtp.port,
           secure: smtp.secure,
+          requireTLS: !smtp.secure && !!smtp.user,
           auth: smtp.user ? { user: smtp.user, pass: smtp.password } : undefined,
         })
       : null;

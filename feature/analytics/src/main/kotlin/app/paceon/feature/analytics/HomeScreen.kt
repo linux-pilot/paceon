@@ -1,6 +1,5 @@
 package app.paceon.feature.analytics
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +38,7 @@ import app.paceon.core.database.ActivityEntity
 import app.paceon.core.designsystem.EmptyState
 import app.paceon.core.designsystem.StatItem
 import app.paceon.core.designsystem.StatRow
+import app.paceon.core.designsystem.Section
 import app.paceon.core.designsystem.labelRes
 import app.paceon.core.model.ActivityType
 import app.paceon.core.model.Metric
@@ -104,7 +104,7 @@ private fun Dashboard(activities: List<ActivityEntity>, modifier: Modifier) {
         listOf(Period.WEEK to R.string.this_week, Period.MONTH to R.string.this_month, Period.YEAR to R.string.this_year)
             .forEach { (period, title) ->
                 val totals = current.getValue(period)
-                Section(title) {
+                Section(stringResource(title)) {
                     StatRow {
                         StatItem(R.string.stat_distance, formatDistance(totals.distanceM))
                         StatItem(R.string.stat_time, formatDuration(totals.movingTimeS))
@@ -112,7 +112,7 @@ private fun Dashboard(activities: List<ActivityEntity>, modifier: Modifier) {
                     }
                 }
             }
-        Section(R.string.all_time) {
+        Section(stringResource(R.string.all_time)) {
             StatRow {
                 StatItem(R.string.stat_activities, allTime.count.toString())
                 StatItem(R.string.stat_distance, formatDistance(allTime.distanceM))
@@ -122,7 +122,7 @@ private fun Dashboard(activities: List<ActivityEntity>, modifier: Modifier) {
         }
         val averages = byType.mapNotNull { (type, totals) -> totals.averageSpeedMps?.let { averageText(it, type) }?.let { type to it } }
         if (averages.isNotEmpty()) {
-            Section(R.string.averages) {
+            Section(stringResource(R.string.averages)) {
                 averages.forEach { (type, value) ->
                     Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
                         Text(stringResource(type.labelRes()), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
@@ -139,12 +139,4 @@ internal fun averageText(speedMps: Double, type: ActivityType): String? = when {
     Metric.PACE in type.metrics -> formatPace(speedMps, type.paceDistanceM)
     Metric.SPEED in type.metrics -> formatSpeed(speedMps)
     else -> null
-}
-
-@Composable
-internal fun Section(@StringRes title: Int, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
-        content()
-    }
 }

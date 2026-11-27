@@ -1,5 +1,4 @@
 <resources>
-    <string name="navigate_back">Back</string>
     <string name="retry">Retry</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>

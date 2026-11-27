@@ -40,6 +40,7 @@ import app.paceon.core.common.formatDistance
 import app.paceon.core.common.formatDuration
 import app.paceon.core.common.io.TrackFileException
 import app.paceon.core.data.ActivityRepository
+import app.paceon.core.data.formatDateTime
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.designsystem.EmptyState
 import app.paceon.core.designsystem.labelRes

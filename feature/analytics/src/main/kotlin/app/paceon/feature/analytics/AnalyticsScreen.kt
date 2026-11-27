@@ -40,6 +40,7 @@ import app.paceon.core.designsystem.BarChart
 import app.paceon.core.designsystem.EmptyState
 import app.paceon.core.designsystem.StatItem
 import app.paceon.core.designsystem.StatRow
+import app.paceon.core.designsystem.Section
 import app.paceon.core.designsystem.labelRes
 import app.paceon.core.model.ActivityType
 import app.paceon.core.model.Metric
@@ -170,7 +171,7 @@ private fun BucketStats(totals: Totals, type: ActivityType) {
 
 @Composable
 private fun RecordsSection(records: Records, onOpenActivity: (String) -> Unit) {
-    Section(R.string.personal_records) {
+    Section(stringResource(R.string.personal_records)) {
         if (records.isEmpty) {
             Text(
                 stringResource(R.string.records_empty),

@@ -7,6 +7,8 @@ import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 /**
  * The zone of a stored zone id, or the device's zone when this device cannot resolve it: a synced
@@ -17,6 +19,11 @@ fun zoneOf(zoneId: String): ZoneId = try {
 } catch (_: DateTimeException) {
     ZoneId.systemDefault()
 }
+
+/** Shown in the activity's own time zone, so a run abroad keeps its local start time. */
+fun formatDateTime(epochMs: Long, zoneId: String): String =
+    DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+        .format(Instant.ofEpochMilli(epochMs).atZone(zoneOf(zoneId)))
 
 /** Start date in the activity's own zone: a run abroad counts on the day it happened there. */
 val ActivityEntity.localDate: LocalDate

@@ -51,6 +51,12 @@ export function parseLimit(raw: string | undefined, fallback: number, max: numbe
   return n;
 }
 
+/** A query parameter repeated in the URL arrives as an array; reject it instead of crashing. */
+export function singleQuery(raw: unknown, name: string): string | undefined {
+  if (raw === undefined || typeof raw === 'string') return raw;
+  throw apiError(400, 'VALIDATION_FAILED', `${name} must be a single string`);
+}
+
 /** Opaque cursor of lists ordered by (`n`, `id`), e.g. start time or epoch ms of creation. */
 export const encodeCursor = (n: number, id: string) => Buffer.from(JSON.stringify([n, id])).toString('base64url');
 

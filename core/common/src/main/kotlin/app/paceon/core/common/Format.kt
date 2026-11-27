@@ -1,5 +1,6 @@
 package app.paceon.core.common
 
+import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToLong
 
@@ -28,3 +29,6 @@ fun formatPace(metersPerSecond: Double, perMeters: Int): String? {
     val unit = if (perMeters == 1000) "/km" else "/$perMeters m"
     return "%d:%02d %s".format(total / 60, total % 60, unit)
 }
+
+fun formatWeight(kg: Double): String =
+    NumberFormat.getNumberInstance().apply { maximumFractionDigits = 2 }.format(kg)

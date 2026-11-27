@@ -33,6 +33,11 @@ export class AuthService {
 
   async register(email: string, username: string, password: string): Promise<void> {
     email = normalizeEmail(email);
+    // An unconfirmed sign-up whose link expired must not hold the email or username forever; FKs cascade.
+    await this.ds.query(
+      `DELETE FROM users WHERE email_verified_at IS NULL AND (email = $1 OR username = $2) AND created_at < now() - $3 * interval '1 millisecond'`,
+      [email, username, VERIFY_TTL_MS],
+    );
     if (await this.users.existsBy({ email })) throw apiError(409, 'EMAIL_TAKEN', 'Email already registered');
     if (await this.users.existsBy({ username })) throw apiError(409, 'USERNAME_TAKEN', 'Username already taken');
     let user: User;
@@ -54,7 +59,7 @@ export class AuthService {
   private async sendVerification(user: User): Promise<void> {
     const token = await this.createEmailToken(user.id, 'VERIFY', VERIFY_TTL_MS);
     const link = `${config().publicBaseUrl}/api/v1/auth/verify-email?token=${token}`;
-    await this.mail.send({
+    void this.mail.send({
       to: user.email,
       subject: 'Confirm your Paceon account',
       text: `Hello ${user.username},\n\nconfirm your email address by opening this link (valid for 24 hours):\n${link}\n\nIf you did not sign up for Paceon, ignore this mail.`,
@@ -113,7 +118,7 @@ export class AuthService {
     if (!user) return;
     const token = await this.createEmailToken(user.id, 'RESET', RESET_TTL_MS);
     const link = `${config().publicBaseUrl}/api/v1/auth/password-reset?token=${token}`;
-    await this.mail.send({
+    void this.mail.send({
       to: user.email,
       subject: 'Reset your Paceon password',
       text: `Hello ${user.username},\n\nset a new password by opening this link (valid for 1 hour):\n${link}\n\nIf you did not ask for this, ignore this mail; your password stays unchanged.`,
@@ -137,6 +142,8 @@ export class AuthService {
       );
       for (const { family_id } of families) await lockFamily(m, family_id);
       await m.update(User, userId, { passwordHash });
+      // The reset link proves ownership of the email.
+      await m.update(User, { id: userId, emailVerifiedAt: IsNull() }, { emailVerifiedAt: new Date() });
       await m.update(RefreshToken, { userId, revokedAt: IsNull() }, { revokedAt: new Date() });
       return true;
     });
@@ -147,6 +154,7 @@ export class AuthService {
     const accessToken = await this.jwt.signAsync({ sub: userId, exp });
     const refreshToken = randomToken();
     await m.insert(RefreshToken, { userId, familyId, tokenHash: sha256(refreshToken), expiresAt: new Date(Date.now() + REFRESH_TTL_MS) });
+    await m.query('DELETE FROM refresh_tokens WHERE user_id = $1 AND expires_at < now()', [userId]);
     return { accessToken, refreshToken, accessExpiresAt: exp * 1000 };
   }
 

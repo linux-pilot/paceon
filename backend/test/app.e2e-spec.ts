@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it, jest } from '@jest/globals';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import AdmZip from 'adm-zip';
@@ -133,6 +134,7 @@ describe('auth', () => {
     expect(page.headers['content-type']).toMatch(/text\/html/);
     expect(page.headers['referrer-policy']).toBe('no-referrer');
     await api().get(link).expect(400); // single use
+    await api().get('/api/v1/auth/verify-email?token=a&token=b').expect(400); // repeated parameter, not a 500
 
     expect((await api().post('/api/v1/auth/login').send({ email, password: 'wrong password!' }).expect(401)).body.code).toBe('INVALID_CREDENTIALS');
     expect((await api().post('/api/v1/auth/login').send({ email: `nobody${n}@example.test`, password: PASSWORD }).expect(401)).body.code).toBe('INVALID_CREDENTIALS');
@@ -155,6 +157,24 @@ describe('auth', () => {
     await api().post('/api/v1/auth/logout').send({ refreshToken: third.refreshToken }).expect(204);
     await api().post('/api/v1/auth/refresh').send({ refreshToken: third.refreshToken }).expect(401);
     await api().post('/api/v1/auth/verify-email/resend').send({ email: `nobody${n}@example.test` }).expect(202);
+  });
+
+  it('frees the email and username of an unverified sign-up whose link expired', async () => {
+    const n = randomUUID().slice(0, 8);
+    const email = `stale${n}@example.test`;
+    await api().post('/api/v1/auth/register').send({ email, username: `stale_${n}`, password: PASSWORD }).expect(201);
+    await api().post('/api/v1/auth/register').send({ email, username: `other_${n}`, password: PASSWORD }).expect(409);
+    await app.get(DataSource).query(`UPDATE users SET created_at = now() - interval '25 hours' WHERE email = $1`, [email]);
+    await api().post('/api/v1/auth/register').send({ email, username: `stale_${n}`, password: PASSWORD }).expect(201);
+  });
+
+  it('verifies the email of an unverified account through a password reset', async () => {
+    const n = randomUUID().slice(0, 8);
+    const email = `r${n}@example.test`;
+    await api().post('/api/v1/auth/register').send({ email, username: `r_${n}`, password: PASSWORD }).expect(201);
+    await api().post('/api/v1/auth/password-reset').send({ email }).expect(202);
+    await api().post(mailLink(email)).type('form').send({ password: 'a brand new password' }).expect(200);
+    await api().post('/api/v1/auth/login').send({ email, password: 'a brand new password' }).expect(200);
   });
 
   it('resets the password through the mailed form and signs out every session', async () => {
@@ -315,9 +335,11 @@ describe('activity sync', () => {
     const body = JSON.stringify({ activity: run, points });
     expect(body.length).toBeGreaterThan(200_000);
     const path = `/api/v1/activities/${run.id}`;
-    // Without a valid token the 100 kB parser rejects the body before reading it in full.
-    await api().put(path).set('Content-Type', 'application/json').send(body).expect(413);
-    await api().put(path).set('Authorization', 'Bearer not-a-jwt').set('Content-Type', 'application/json').send(body).expect(413);
+    // Without a valid token the request is refused before the body is read, as 401 so clients refresh.
+    await api().put(path).set('Content-Type', 'application/json').send(body).expect(401);
+    await api().put(path).set('Authorization', 'Bearer not-a-jwt').set('Content-Type', 'application/json').send(body).expect(401);
+    const expired = app.get(JwtService).sign({ sub: owner.id, exp: Math.floor(Date.now() / 1000) - 60 });
+    await api().put(path).set(bearer(expired)).set('Content-Type', 'application/json').send(body).expect(401);
     await api().put(path).set(bearer(owner.token)).set('Content-Type', 'application/json').set('Content-Encoding', 'gzip').send(gzipSync(body)).expect(415);
     await api().put(path).set(bearer(owner.token)).set('Content-Type', 'application/json').send(body).expect(200);
     expect((await api().get(`${path}/track`).set(bearer(owner.token)).expect(200)).body).toHaveLength(3000);
@@ -364,9 +386,12 @@ describe('account', () => {
     await put(user, { activity: run, points: line() }).expect(200);
     await put(user, { activity: gym }).expect(200);
     await api().post('/api/v1/me/privacy-zones').set(bearer(user.token)).send({ lat: 52, lon: 13, radiusM: 500 }).expect(201);
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(100)]);
+    await api().put('/api/v1/me/photo').set(bearer(user.token)).set('Content-Type', 'image/jpeg').send(jpeg).expect(204);
 
     const zip = await exportZip(user);
-    expect(zip.getEntries().map((e) => e.entryName).sort()).toEqual(['account.json', 'activities.json', `gpx/${run.id}.gpx`, 'social.json']);
+    expect(zip.getEntries().map((e) => e.entryName).sort()).toEqual(['account.json', 'activities.json', `gpx/${run.id}.gpx`, 'photo.jpg', 'social.json']);
+    expect(zip.readFile('photo.jpg')).toEqual(jpeg);
     expect(JSON.parse(zip.readAsText('social.json'))).toEqual({ following: [], followers: [], comments: [] });
     const account = JSON.parse(zip.readAsText('account.json'));
     expect(account).toMatchObject({ id: user.id, email: user.email, privacyZones: [{ lat: 52, lon: 13, radiusM: 500 }] });

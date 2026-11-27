@@ -17,8 +17,10 @@ export function configureApp(app: NestExpressApplication): void {
   const jwt = app.get(JwtService);
   const uploadJson = express.json({ limit: '50mb', inflate: false });
   app.use('/api/v1/activities', (req: Request, res: Response, next: NextFunction) => {
-    if (req.method === 'PUT' && bearerSubject(jwt, req.headers.authorization)) uploadJson(req, res, next);
-    else next();
+    if (req.method !== 'PUT') return next();
+    if (bearerSubject(jwt, req.headers.authorization)) return uploadJson(req, res, next);
+    // 401 before the body is read, so an expired token triggers the client's refresh instead of a 413.
+    res.status(401).json({ statusCode: 401, error: 'Unauthorized', message: 'Unauthorized' });
   });
   app.use('/api/v1/me/photo', express.raw({ type: 'image/jpeg', limit: '1mb' }));
   app.use(express.json({ limit: '100kb' }));

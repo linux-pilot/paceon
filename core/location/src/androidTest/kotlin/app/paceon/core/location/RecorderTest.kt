@@ -98,7 +98,7 @@ class RecorderTest {
     }
 
     @Test
-    fun systemRestartAfterProcessDeath_resumesRecording() = runBlocking {
+    fun systemRestartAfterProcessDeath_resumesRecording() = runBlocking<Unit> {
         val start = System.currentTimeMillis() - 60_000
         db.activityDao().upsert(recordedRun("run", start))
         db.recordingSessionDao().upsert(RecordingSessionEntity("run", RecordingStatus.RECORDING, 0, start))

@@ -9,6 +9,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.time.temporal.WeekFields
 
 /**
  * The zone of a stored zone id, or the device's zone when this device cannot resolve it: a synced
@@ -28,6 +29,9 @@ fun formatDateTime(epochMs: Long, zoneId: String): String =
 /** Start date in the activity's own zone: a run abroad counts on the day it happened there. */
 val ActivityEntity.localDate: LocalDate
     get() = Instant.ofEpochMilli(startTime).atZone(zoneOf(zoneId)).toLocalDate()
+
+/** First day of the week containing [date], by the locale's week start; calendar and analytics share it. */
+fun weekStart(date: LocalDate, weekFields: WeekFields): LocalDate = date.with(weekFields.dayOfWeek(), 1)
 
 /** Sums of reliable metrics only: distance and elevation count where the type can report them. */
 data class Totals(

@@ -38,6 +38,7 @@ start. Data lives in the named volume `paceon_db-data`. Update with `git pull &&
 | `PUBLIC_BASE_URL` | yes | Public origin, e.g. `https://paceon.example.org`. Verification and reset links point here. |
 | `PORT` | no | Listen port, default 3000 (fixed to 3000 inside Compose). |
 | `TRUST_PROXY` | no | Express `trust proxy`: `false`, `true`, a hop count, or addresses/subnets. `.env.example` sets `1`: Compose publishes the API on 127.0.0.1 only, so exactly one reverse proxy sits in front, and the rate limiter must read the client IP from its `X-Forwarded-For`. With `false` every client shares the proxy's address and therefore one rate-limit counter, so a single client could lock everyone out of login and refresh. Use `false` (the default when unset) only when clients connect to the API directly; never trust more hops than you have, or clients can spoof their IP. |
+| `REGISTRATION_OPEN` | no | `false` refuses new sign-ups (403 `REGISTRATION_CLOSED`); default `true`. Close it once everyone on your instance has an account: there are no per-user storage limits, so anyone who can register can fill the disk. |
 | `SMTP_HOST` | no | SMTP server. Empty: mails are written to the log (`docker compose logs api`) instead of being sent, which is handy for a private instance. |
 | `SMTP_PORT`, `SMTP_SECURE` | no | Default `587` and `false` (STARTTLS when offered). Use `465` with `SMTP_SECURE=true` for implicit TLS. |
 | `SMTP_USER`, `SMTP_PASSWORD` | no | SMTP authentication; omitted when `SMTP_USER` is empty. |

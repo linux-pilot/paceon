@@ -156,12 +156,13 @@ export class TrackPointDto {
   segment: number;
 }
 
-export const MAX_POINTS = 500_000;
+/** Fits the 50 MB upload body (~150 bytes of JSON per point); matches Android's MAX_TRACK_POINTS. */
+export const MAX_POINTS = 300_000;
 
 export class PutActivityRequest {
   @ValidateNested() @Type(() => ActivityDto) activity: ActivityDto;
   @IsOptional() @IsInt() @Min(1) @Max(MAX_INT) baseVersion?: number | null;
-  /** Checked by `checkTrack` (class-validator is too slow for 500 000 nested objects). */
+  /** Checked by `checkTrack` (class-validator is too slow for 300 000 nested objects). */
   @IsOptional() @IsArray() @ArrayMaxSize(MAX_POINTS) @ApiProperty({ type: [TrackPointDto], required: false })
   points?: TrackPointDto[] | null;
 }

@@ -71,14 +71,6 @@ class ActivityRepository @Inject constructor(
 
     suspend fun getTrack(activityId: String): List<TrackPoint> = trackPointDao.getForActivity(activityId).map { it.toModel() }
 
-    /** Computes best efforts for tracked activities saved before they existed (database v4). */
-    suspend fun backfillBestEfforts() {
-        for (id in bestEffortDao.activitiesMissingEfforts(BEST_EFFORT_DISTANCES_M.first().toDouble())) {
-            val track = getTrack(id)
-            bestEffortDao.insertAll(withContext(Dispatchers.Default) { bestEffortRows(id, track) })
-        }
-    }
-
     /** Inserts or updates [activity] as a local change to upload; its gym sets are replaced by [gymSets]. */
     suspend fun save(activity: ActivityEntity, gymSets: List<GymSetEntity>) {
         db.withTransaction {

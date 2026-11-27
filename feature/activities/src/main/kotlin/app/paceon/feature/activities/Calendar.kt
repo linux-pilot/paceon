@@ -15,9 +15,6 @@ internal fun PlannedWorkoutEntity.status(activitiesOnDay: List<ActivityEntity>, 
     else -> PlanStatus.PLANNED
 }
 
-/** First day of the week containing [date], by the locale's week start. */
-internal fun weekStart(date: LocalDate, weekFields: WeekFields): LocalDate = date.with(weekFields.dayOfWeek(), 1)
-
 /** Whole weeks covering [month]; days outside the month are null so the grid keeps its columns. */
 internal fun monthGrid(month: YearMonth, weekFields: WeekFields): List<LocalDate?> {
     val first = month.atDay(1)

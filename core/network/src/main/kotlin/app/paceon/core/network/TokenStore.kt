@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -49,7 +50,7 @@ private const val TAG_BITS = 128
  * in-memory copy serves the per-request reads.
  */
 @Singleton
-class TokenStore @Inject constructor(@param:ApplicationContext private val context: Context) : SessionProvider {
+class TokenStore @Inject constructor(@param:ApplicationContext private val context: Context) {
     private data class State(
         val serverUrl: String? = null,
         val accessToken: String? = null,
@@ -71,10 +72,14 @@ class TokenStore @Inject constructor(@param:ApplicationContext private val conte
     private val sessionState = MutableStateFlow<Session?>(null)
     private val key: SecretKey by lazy { loadOrCreateKey() }
 
-    override val session: StateFlow<Session?> = sessionState.asStateFlow()
+    /** The signed-in account; null until the stored session is loaded (see [currentSession]). */
+    val session: StateFlow<Session?> = sessionState.asStateFlow()
 
     /** The configured server (normalized, ends with `/`), or null; emits once loaded. */
     val serverUrl: Flow<String?> = state.filterNotNull().map { it.serverUrl }
+
+    /** The signed-in account's id, or null; unlike [session] it emits only once the stored session is loaded. */
+    val userId: Flow<String?> = state.filterNotNull().map { it.session?.userId }.distinctUntilChanged()
 
     init {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
@@ -91,8 +96,12 @@ class TokenStore @Inject constructor(@param:ApplicationContext private val conte
 
     suspend fun saveTokens(pair: TokenPair) = update { it.copy(accessToken = pair.accessToken, refreshToken = pair.refreshToken) }
 
-    /** Ignored when the tokens were cleared meanwhile (e.g. a rejected refresh). */
-    suspend fun saveSession(session: Session) = update { if (it.refreshToken == null) it else it.copy(session = session) }
+    /**
+     * Ignored when the tokens were cleared meanwhile (e.g. a rejected refresh). Forgets [previousUserId]:
+     * a stale one would make the next sign-in as this account look like an account change.
+     */
+    suspend fun saveSession(session: Session) =
+        update { if (it.refreshToken == null) it else it.copy(session = session, previousUserId = null) }
 
     /** Signs out locally; the server URL stays and the account is remembered as [previousUserId]. */
     suspend fun clear() = update { State(serverUrl = it.serverUrl, previousUserId = it.session?.userId ?: it.previousUserId) }
@@ -100,7 +109,8 @@ class TokenStore @Inject constructor(@param:ApplicationContext private val conte
     /** The account signed in before the last [clear], e.g. one whose session the server revoked. */
     suspend fun previousUserId(): String? = loaded().previousUserId
 
-    override suspend fun currentSession(): Session? = loaded().session
+    /** Waits until the stored session is loaded, e.g. in a cold-started worker. */
+    suspend fun currentSession(): Session? = loaded().session
 
     internal val authTokens: AuthTokens = object : AuthTokens {
         override val baseUrl: HttpUrl? get() = loadedBlocking().serverUrl?.let(::parseServerUrl)

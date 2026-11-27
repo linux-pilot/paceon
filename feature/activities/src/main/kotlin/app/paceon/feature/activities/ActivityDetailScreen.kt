@@ -43,11 +43,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
-import app.paceon.core.common.formatDistance
-import app.paceon.core.common.formatDuration
-import app.paceon.core.common.formatElevation
-import app.paceon.core.common.formatPace
-import app.paceon.core.common.formatSpeed
 import app.paceon.core.common.formatWeight
 import app.paceon.core.common.io.TrackFormat
 import app.paceon.core.data.ActivityRepository
@@ -55,13 +50,10 @@ import app.paceon.core.data.SettingsRepository
 import app.paceon.core.data.formatDateTime
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.GymSetEntity
-import app.paceon.core.designsystem.StatItem
-import app.paceon.core.designsystem.StatRow
+import app.paceon.core.designsystem.R as DesignR
+import app.paceon.core.designsystem.ActivityStatRow
 import app.paceon.core.designsystem.labelRes
 import app.paceon.core.model.ActivitySource
-import app.paceon.core.model.Metric
-import app.paceon.core.model.metrics
-import app.paceon.core.model.paceDistanceM
 import app.paceon.core.maps.RouteMap
 import app.paceon.core.model.TrackPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -147,7 +139,7 @@ internal fun ActivityDetailScreen(
                 title = {},
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.navigate_back))
+                        Icon(painterResource(DesignR.drawable.ic_arrow_back), stringResource(DesignR.string.navigate_back))
                     }
                 },
                 actions = {
@@ -156,7 +148,7 @@ internal fun ActivityDetailScreen(
                             Icon(painterResource(R.drawable.ic_edit), stringResource(R.string.edit))
                         }
                         IconButton(onClick = { confirmDelete = true }) {
-                            Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.delete))
+                            Icon(painterResource(DesignR.drawable.ic_delete), stringResource(R.string.delete))
                         }
                     }
                 },
@@ -182,7 +174,7 @@ internal fun ActivityDetailScreen(
                 styleUrl?.takeIf { viewModel.track.isNotEmpty() }?.let {
                     RouteMap(it, viewModel.track, Modifier.fillMaxWidth().height(260.dp))
                 }
-                Stats(a)
+                ActivityStatRow(a.type, a.distanceM, a.movingTimeS, a.elapsedTimeS, a.maxSpeedMps, a.elevGainM, a.elevLossM)
                 if (gymSets.isNotEmpty()) GymSets(gymSets)
                 if (viewModel.track.isNotEmpty()) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -219,28 +211,6 @@ internal fun ActivityDetailScreen(
                 TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) }
             },
         )
-    }
-}
-
-/** Only metrics the activity type reports reliably (core:model `metrics`) and that were measured. */
-@Composable
-private fun Stats(a: ActivityEntity) {
-    val metrics = a.type.metrics
-    val average = a.distanceM?.takeIf { a.movingTimeS > 0 }?.div(a.movingTimeS)?.takeIf { it > 0 }
-    val stats = buildList<Pair<Int, String>> {
-        if (Metric.DISTANCE in metrics) a.distanceM?.let { add(R.string.stat_distance to formatDistance(it)) }
-        add(R.string.stat_moving_time to formatDuration(a.movingTimeS))
-        if (a.elapsedTimeS != a.movingTimeS) add(R.string.stat_elapsed_time to formatDuration(a.elapsedTimeS))
-        if (Metric.PACE in metrics) average?.let { formatPace(it, a.type.paceDistanceM) }?.let { add(R.string.stat_avg_pace to it) }
-        if (Metric.SPEED in metrics) average?.let { add(R.string.stat_avg_speed to formatSpeed(it)) }
-        if (Metric.MAX_SPEED in metrics) a.maxSpeedMps?.let { add(R.string.stat_max_speed to formatSpeed(it)) }
-        if (Metric.ELEVATION in metrics) {
-            a.elevGainM?.let { add(R.string.stat_elev_gain to formatElevation(it)) }
-            a.elevLossM?.let { add(R.string.stat_elev_loss to formatElevation(it)) }
-        }
-    }
-    StatRow {
-        stats.forEach { (label, value) -> StatItem(label, value) }
     }
 }
 

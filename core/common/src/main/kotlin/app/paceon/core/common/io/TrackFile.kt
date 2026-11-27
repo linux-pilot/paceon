@@ -27,8 +27,11 @@ enum class TrackFormat(val extension: String, val mimeType: String) {
     FIT("fit", "application/vnd.ant.fit"),
 }
 
-/** Bounds memory use; a 1 Hz recording reaches this after ~5.8 days. */
-const val MAX_TRACK_POINTS = 500_000
+/**
+ * Bounds memory use and keeps uploads under the server's 50 MB body limit (~150 bytes of JSON per
+ * point); a 1 Hz recording reaches this after ~3.5 days. Must match the backend's MAX_POINTS.
+ */
+const val MAX_TRACK_POINTS = 300_000
 
 /** Clock skew tolerated before a timestamp counts as being in the future. */
 private const val FUTURE_TOLERANCE_MS = 24 * 3600 * 1000L

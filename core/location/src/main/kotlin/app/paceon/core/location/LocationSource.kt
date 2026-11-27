@@ -50,7 +50,7 @@ sealed interface LocationEvent {
  * indoors or during a slow first fix.
  */
 @Singleton
-class LocationSource @Inject constructor(@param:ApplicationContext private val context: Context) {
+open class LocationSource @Inject constructor(@param:ApplicationContext private val context: Context) {
     private val manager = context.getSystemService(LocationManager::class.java)
 
     fun hasPrecisePermission(): Boolean =
@@ -60,7 +60,7 @@ class LocationSource @Inject constructor(@param:ApplicationContext private val c
 
     /** Fixes every [intervalMs] while collected; fails with [SecurityException] without precise permission. */
     @SuppressLint("MissingPermission") // checked when the flow starts
-    fun updates(intervalMs: Long): Flow<LocationEvent> = callbackFlow {
+    open fun updates(intervalMs: Long): Flow<LocationEvent> = callbackFlow {
         if (!hasPrecisePermission()) throw SecurityException("Precise location permission is missing")
         var lastGpsFixAt: Long? = null // elapsedRealtime; both listeners run on the main executor
         val gpsListener = object : LocationListenerCompat {

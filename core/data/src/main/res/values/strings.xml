@@ -1,0 +1,11 @@
+<resources>
+    <!-- Snackbar texts for AccountError (profile and social screens; sign-in has its own wording). -->
+    <string name="error_network">Cannot reach the server. Check your connection.</string>
+    <string name="error_wrong_password">Wrong password</string>
+    <string name="error_username_taken">This username is taken</string>
+    <string name="error_session_expired">Your session ended. Sign in again.</string>
+    <string name="error_rate_limited">Too many attempts. Wait a minute and try again.</string>
+    <string name="error_invalid_image">This image cannot be read</string>
+    <string name="error_not_found">This is not available. It may have been deleted or is not shared with you.</string>
+    <string name="error_server">The server could not handle the request</string>
+</resources>

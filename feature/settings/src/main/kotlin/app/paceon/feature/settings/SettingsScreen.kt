@@ -33,12 +33,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import app.paceon.core.data.AccountRepository
 import app.paceon.core.data.DEFAULT_MAP_STYLE_URL
 import app.paceon.core.data.GPS_INTERVAL_CHOICES_S
 import app.paceon.core.data.SettingsRepository
 import app.paceon.core.designsystem.Section
 import app.paceon.core.network.Session
-import app.paceon.core.network.SessionProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -61,9 +61,9 @@ internal fun isValidStyleUrl(url: String): Boolean =
 @HiltViewModel
 internal class SettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
-    sessionProvider: SessionProvider,
+    account: AccountRepository,
 ) : ViewModel() {
-    val session: StateFlow<Session?> = sessionProvider.session
+    val session: StateFlow<Session?> = account.session
     val mapStyleUrl: StateFlow<String?> = settings.mapStyleUrl.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val gpsIntervalS: StateFlow<Int?> = settings.gpsIntervalS.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 

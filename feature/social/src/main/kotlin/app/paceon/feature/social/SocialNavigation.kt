@@ -1,9 +1,21 @@
 package app.paceon.feature.social
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import app.paceon.core.data.SocialRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
+import javax.inject.Inject
 
 @Serializable data class UserProfileRoute(val userId: String)
 
@@ -25,7 +37,7 @@ fun NavGraphBuilder.socialScreens(navController: NavController) {
     val openUser: (String) -> Unit = { navController.navigate(UserProfileRoute(it)) }
     val openActivity: (String) -> Unit = { navController.navigate(RemoteActivityRoute(it)) }
 
-    composable<UserProfileRoute> {
+    accountScreen<UserProfileRoute>(navController) {
         UserProfileScreen(
             onBack = back,
             onOpenActivity = openActivity,
@@ -33,11 +45,11 @@ fun NavGraphBuilder.socialScreens(navController: NavController) {
             onOpenList = { userId, following -> navController.navigate(UserListRoute(userId, following)) },
         )
     }
-    composable<RemoteActivityRoute> { RemoteActivityScreen(onBack = back, onOpenUser = openUser) }
-    composable<UserListRoute> { UserListScreen(onBack = back, onOpenUser = openUser) }
-    composable<SearchRoute> { SearchScreen(onBack = back, onOpenUser = openUser) }
-    composable<FollowRequestsRoute> { FollowRequestsScreen(onBack = back, onOpenUser = openUser) }
-    composable<NotificationsRoute> {
+    accountScreen<RemoteActivityRoute>(navController) { RemoteActivityScreen(onBack = back, onOpenUser = openUser) }
+    accountScreen<UserListRoute>(navController) { UserListScreen(onBack = back, onOpenUser = openUser) }
+    accountScreen<SearchRoute>(navController) { SearchScreen(onBack = back, onOpenUser = openUser) }
+    accountScreen<FollowRequestsRoute>(navController) { FollowRequestsScreen(onBack = back, onOpenUser = openUser) }
+    accountScreen<NotificationsRoute>(navController) {
         NotificationsScreen(
             onBack = back,
             onOpen = { target ->
@@ -48,5 +60,40 @@ fun NavGraphBuilder.socialScreens(navController: NavController) {
                 }
             },
         )
+    }
+}
+
+/**
+ * A screen showing server data loaded for the signed-in account. A tab's saved back stack can bring
+ * it back after signing out or into another account, so it leaves (with the screens above it) then.
+ */
+private inline fun <reified T : Any> NavGraphBuilder.accountScreen(
+    navController: NavController,
+    crossinline content: @Composable () -> Unit,
+) {
+    composable<T> { entry ->
+        LeaveOnAccountChange { navController.popBackStack(entry.destination.id, inclusive = true) }
+        content()
+    }
+}
+
+@HiltViewModel
+internal class AccountGuardViewModel @Inject constructor(social: SocialRepository) : ViewModel() {
+    val userId = social.userId
+}
+
+@Composable
+private fun LeaveOnAccountChange(leave: () -> Unit) {
+    val viewModel: AccountGuardViewModel = hiltViewModel()
+    // Saved, so a back stack restored after a tab switch or process death still knows who opened it.
+    var known by rememberSaveable { mutableStateOf(false) }
+    var openedBy by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        if (!known) {
+            openedBy = viewModel.userId.first()
+            known = true
+        }
+        viewModel.userId.first { it != openedBy }
+        leave()
     }
 }

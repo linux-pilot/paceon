@@ -21,13 +21,11 @@ import java.util.concurrent.TimeUnit
 
 /** Machine-readable `code` values of [ApiError] (docs/API.md). */
 object ApiErrorCode {
-    const val EMAIL_TAKEN = "EMAIL_TAKEN"
     const val USERNAME_TAKEN = "USERNAME_TAKEN"
+    const val REGISTRATION_CLOSED = "REGISTRATION_CLOSED"
     const val INVALID_CREDENTIALS = "INVALID_CREDENTIALS"
     const val EMAIL_NOT_VERIFIED = "EMAIL_NOT_VERIFIED"
     const val INVALID_TOKEN = "INVALID_TOKEN"
-    const val VERSION_CONFLICT = "VERSION_CONFLICT"
-    const val ACTIVITY_DELETED = "ACTIVITY_DELETED"
     const val VALIDATION_FAILED = "VALIDATION_FAILED"
 }
 

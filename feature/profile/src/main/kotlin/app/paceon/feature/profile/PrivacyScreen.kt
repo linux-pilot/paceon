@@ -44,6 +44,7 @@ import app.paceon.core.data.HIDE_START_FINISH_CHOICES_M
 import app.paceon.core.data.PRIVACY_ZONE_RADII_M
 import app.paceon.core.designsystem.labelRes
 import app.paceon.core.designsystem.BackTopBar
+import app.paceon.core.designsystem.R as DesignR
 import app.paceon.core.designsystem.Section
 import app.paceon.core.location.LocationEvent
 import app.paceon.core.location.LocationSource
@@ -225,7 +226,7 @@ private fun PrivacyZones(viewModel: PrivacyViewModel) {
                 supportingContent = { Text(String.format(Locale.ROOT, "%.4f, %.4f", zone.lat, zone.lon)) },
                 trailingContent = {
                     IconButton(onClick = { viewModel.deleteZone(zone.id) }, enabled = !viewModel.busy) {
-                        Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.zone_delete))
+                        Icon(painterResource(DesignR.drawable.ic_delete), stringResource(R.string.zone_delete))
                     }
                 },
             )

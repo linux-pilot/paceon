@@ -94,14 +94,13 @@ class SyncEngine @Inject constructor(
                     // Ours is newer. Another conflict fails the run; the next run resolves it again.
                     api.putActivity(id, PutActivityRequest(dto, server.version, points))
                 }
-                // Rejected for good (validation): it stays dirty, and the rest of the run must not be blocked by it.
-                400 -> {
+                // Rejected for good (validation, a body too large for the server or its proxy, or an id owned by
+                // another account): keep it on this device without re-uploading its track every run, until it is
+                // edited again. The rest of the run continues.
+                400, 404, 413 -> {
                     Log.w(TAG, "Server rejected activity $id", e)
-                    return
+                    return activityDao.markLocalOnly(id, activity.updatedAt)
                 }
-                // The id belongs to another account: keep it on this device only, without re-uploading
-                // its track every run, until a different account signs in (resetSyncState).
-                404 -> return activityDao.markLocalOnly(id, activity.updatedAt)
                 else -> throw e
             }
         }

@@ -1,6 +1,5 @@
 package app.paceon.core.network
 
-import kotlinx.coroutines.flow.StateFlow
 import okhttp3.RequestBody
 import okhttp3.ResponseBody
 import retrofit2.http.Body
@@ -70,11 +69,3 @@ interface PaceonApi {
 
 /** The signed-in account, or null. */
 data class Session(val userId: String, val email: String, val username: String)
-
-/** Implemented by the token store; observed by sync and the account screens. */
-interface SessionProvider {
-    val session: StateFlow<Session?>
-
-    /** Waits until the stored session is loaded; [session] is null until then (e.g. a cold-started worker). */
-    suspend fun currentSession(): Session?
-}

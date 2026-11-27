@@ -12,4 +12,12 @@
     <string name="visibility_public">Everyone</string>
     <string name="visibility_followers">Followers</string>
     <string name="visibility_private">Only me</string>
+    <string name="stat_distance">Distance</string>
+    <string name="stat_moving_time">Moving time</string>
+    <string name="stat_elapsed_time">Elapsed time</string>
+    <string name="stat_avg_pace">Avg pace</string>
+    <string name="stat_avg_speed">Avg speed</string>
+    <string name="stat_max_speed">Max speed</string>
+    <string name="stat_elev_gain">Elevation gain</string>
+    <string name="stat_elev_loss">Elevation loss</string>
 </resources>

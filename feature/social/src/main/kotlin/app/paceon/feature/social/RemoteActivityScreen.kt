@@ -48,8 +48,8 @@ import app.paceon.core.data.SettingsRepository
 import app.paceon.core.data.SocialRepository
 import app.paceon.core.data.formatDateTime
 import app.paceon.core.designsystem.BackTopBar
-import app.paceon.core.designsystem.StatItem
-import app.paceon.core.designsystem.StatRow
+import app.paceon.core.designsystem.R as DesignR
+import app.paceon.core.designsystem.ActivityStatRow
 import app.paceon.core.designsystem.labelRes
 import app.paceon.core.maps.RouteMap
 import app.paceon.core.model.TrackPoint
@@ -133,15 +133,17 @@ internal class RemoteActivityViewModel @Inject constructor(
     }
 
     fun postComment() {
-        if (posting || commentText.isBlank()) return
+        val text = commentText
+        if (posting || text.isBlank()) return
         posting = true
         viewModelScope.launch {
             try {
-                val comment = social.addComment(activityId, commentText)
+                val comment = social.addComment(activityId, text)
                 // Comments are oldest first: the new one belongs at the end once every page is loaded.
                 if (!comments.hasMore) comments.update { it + comment }
                 item = item?.let { it.copy(commentCount = it.commentCount + 1) }
-                commentText = ""
+                // Text typed while the comment was sending stays.
+                if (commentText == text) commentText = ""
             } catch (e: AccountException) {
                 notice = e
             } finally {
@@ -186,16 +188,20 @@ internal fun RemoteActivityScreen(
         when {
             loaded == null && error != null -> ErrorState(error, viewModel::load, Modifier.padding(padding))
             loaded == null -> Loading(Modifier.padding(padding))
-            else -> PagedList(
-                viewModel.comments,
-                key = { it.id },
-                emptyTitle = stringResource(R.string.comments_empty_title),
-                emptyMessage = stringResource(R.string.comments_empty_message),
-                modifier = Modifier.padding(padding),
-                onRefresh = viewModel::load,
-                header = { item(key = "details") { Details(viewModel, loaded, onOpenUser) } },
-            ) { comment ->
-                CommentRow(comment, onOpenUser = { onOpenUser(comment.author.id) }, onDelete = { confirmDelete = comment })
+            // The map stays out of the lazy list: scrolling the header away would destroy and reload it.
+            else -> Column(Modifier.padding(padding)) {
+                TrackMap(viewModel)
+                PagedList(
+                    viewModel.comments,
+                    key = { it.id },
+                    emptyTitle = stringResource(R.string.comments_empty_title),
+                    emptyMessage = stringResource(R.string.comments_empty_message),
+                    modifier = Modifier.weight(1f),
+                    onRefresh = viewModel::load,
+                    header = { item(key = "details") { Details(viewModel, loaded, onOpenUser) } },
+                ) { comment ->
+                    CommentRow(comment, onOpenUser = { onOpenUser(comment.author.id) }, onDelete = { confirmDelete = comment })
+                }
             }
         }
     }
@@ -211,6 +217,14 @@ internal fun RemoteActivityScreen(
             },
             dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(stringResource(R.string.cancel)) } },
         )
+    }
+}
+
+@Composable
+private fun TrackMap(viewModel: RemoteActivityViewModel) {
+    val styleUrl by viewModel.mapStyleUrl.collectAsStateWithLifecycle()
+    styleUrl?.takeIf { viewModel.track.isNotEmpty() }?.let {
+        RouteMap(it, viewModel.track, Modifier.fillMaxWidth().height(240.dp))
     }
 }
 
@@ -235,13 +249,7 @@ private fun Details(viewModel: RemoteActivityViewModel, item: FeedItem, onOpenUs
         }
         Text(a.title, style = MaterialTheme.typography.headlineSmall)
         if (a.description.isNotBlank()) Text(a.description, style = MaterialTheme.typography.bodyLarge)
-        val styleUrl by viewModel.mapStyleUrl.collectAsStateWithLifecycle()
-        styleUrl?.takeIf { viewModel.track.isNotEmpty() }?.let {
-            RouteMap(it, viewModel.track, Modifier.fillMaxWidth().height(240.dp))
-        }
-        StatRow {
-            activityStats(a, full = true).forEach { (label, value) -> StatItem(label, value) }
-        }
+        ActivityStatRow(a.type, a.distanceM, a.movingTimeS, a.elapsedTimeS, a.maxSpeedMps, a.elevGainM, a.elevLossM)
         if (a.gymSets.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.gym_sets), style = MaterialTheme.typography.titleMedium)
@@ -281,7 +289,7 @@ private fun CommentRow(comment: CommentDto, onOpenUser: () -> Unit, onDelete: ()
         trailingContent = if (comment.canDelete) {
             {
                 IconButton(onClick = onDelete) {
-                    Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.comment_delete))
+                    Icon(painterResource(DesignR.drawable.ic_delete), stringResource(R.string.comment_delete))
                 }
             }
         } else {

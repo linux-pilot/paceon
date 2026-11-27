@@ -31,24 +31,38 @@ export class AuthService {
     return this.ds.getRepository(RefreshToken);
   }
 
+  /** A taken email answers like a new sign-up (no account enumeration); its owner gets a notice instead. */
   async register(email: string, username: string, password: string): Promise<void> {
+    if (!config().registrationOpen) throw apiError(403, 'REGISTRATION_CLOSED', 'This server does not accept new accounts');
     email = normalizeEmail(email);
+    // Hashed before any check, so a taken email costs about as long as a new one.
+    const passwordHash = await hashPassword(password);
     // An unconfirmed sign-up whose link expired must not hold the email or username forever; FKs cascade.
     await this.ds.query(
       `DELETE FROM users WHERE email_verified_at IS NULL AND (email = $1 OR username = $2) AND created_at < now() - $3 * interval '1 millisecond'`,
       [email, username, VERIFY_TTL_MS],
     );
-    if (await this.users.existsBy({ email })) throw apiError(409, 'EMAIL_TAKEN', 'Email already registered');
+    const existing = await this.users.findOneBy({ email });
+    if (existing) return this.sendAccountExists(existing);
     if (await this.users.existsBy({ username })) throw apiError(409, 'USERNAME_TAKEN', 'Username already taken');
     let user: User;
     try {
-      user = await this.users.save(this.users.create({ email, username, passwordHash: await hashPassword(password) }));
+      user = await this.users.save(this.users.create({ email, username, passwordHash }));
     } catch (e) {
-      if (isUniqueViolation(e, 'users_email_key')) throw apiError(409, 'EMAIL_TAKEN', 'Email already registered');
+      if (isUniqueViolation(e, 'users_email_key')) return; // a concurrent sign-up took the email meanwhile
       if (isUniqueViolation(e, 'users_username_key')) throw apiError(409, 'USERNAME_TAKEN', 'Username already taken');
       throw e;
     }
     await this.sendVerification(user);
+  }
+
+  /** A password reset also verifies the email, so it recovers verified and unverified accounts alike. */
+  private sendAccountExists(user: User): void {
+    void this.mail.send({
+      to: user.email,
+      subject: 'Your Paceon account',
+      text: `Hello ${user.username},\n\nsomeone tried to create a Paceon account with this email address, which already has one. If it was you, sign in, or choose a new password with "Forgot password?" in the Paceon app.\n\nIf it was not you, ignore this mail; nothing changed.`,
+    });
   }
 
   async resendVerification(email: string): Promise<void> {

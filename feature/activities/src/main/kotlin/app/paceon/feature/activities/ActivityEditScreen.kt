@@ -73,9 +73,15 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 private const val MAX_DURATION_S = 30L * 24 * 3600
 
+/** SavedStateHandle key of the edited form, so typed text survives process death. */
+internal const val FORM_KEY = "form"
+
+@Serializable
 internal data class GymSetInput(val exercise: String = "", val reps: String = "", val weightKg: String = "") {
     val isValid: Boolean
         get() = exercise.isNotBlank() && (reps.trim().toIntOrNull() ?: 0) > 0 &&
@@ -83,6 +89,7 @@ internal data class GymSetInput(val exercise: String = "", val reps: String = ""
 }
 
 /** Raw text of the edit form; parsed and validated only on save. */
+@Serializable
 internal data class ActivityForm(
     val type: ActivityType = ActivityType.RUN,
     val title: String = "",
@@ -118,7 +125,7 @@ internal fun Double.plain(): String = toBigDecimal().stripTrailingZeros().toPlai
 
 @HiltViewModel
 internal class ActivityEditViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
     private val repository: ActivityRepository,
     private val settings: SettingsRepository,
 ) : ViewModel() {
@@ -144,13 +151,15 @@ internal class ActivityEditViewModel @Inject constructor(
             val activity = editId?.let { repository.getActivity(it) }
             existing = activity
             isManual = activity == null || activity.source == ActivitySource.MANUAL
-            form = activity?.toForm(repository.getGymSets(activity.id))
+            // A form restored after process death keeps what was typed; otherwise start from the stored copy.
+            form = savedStateHandle.get<String>(FORM_KEY)?.let { Json.decodeFromString(ActivityForm.serializer(), it) }
+                ?: activity?.toForm(repository.getGymSets(activity.id))
                 ?: ActivityForm(visibility = settings.defaultActivityVisibility.first())
         }
     }
 
     fun update(transform: (ActivityForm) -> ActivityForm) {
-        form = form?.let(transform)
+        form = form?.let(transform)?.also { savedStateHandle[FORM_KEY] = Json.encodeToString(ActivityForm.serializer(), it) }
     }
 
     fun errors(form: ActivityForm): Set<FormError> = buildSet {

@@ -44,7 +44,7 @@ interface ActivityDao {
     )
     suspend fun markSynced(id: String, version: Long, sentUpdatedAt: Long)
 
-    /** The server refused [id] as another account's: clean (no re-upload every run) unless edited since [sentUpdatedAt]. */
+    /** The server refused [id] (invalid, too large, or another account's): clean (no re-upload every run) unless edited since [sentUpdatedAt]. */
     @Query("UPDATE activity SET dirty = 0 WHERE id = :id AND updated_at = :sentUpdatedAt")
     suspend fun markLocalOnly(id: String, sentUpdatedAt: Long)
 
@@ -106,20 +106,12 @@ interface RecordingSessionDao {
 
 @Dao
 interface BestEffortDao {
-    /** Replace: a backfill may overlap with itself; rows computed from one track are identical. */
+    /** Replace: rows computed again from the same track are identical. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(efforts: List<BestEffortEntity>)
 
     @Query("SELECT * FROM best_effort")
     fun observeAll(): Flow<List<BestEffortEntity>>
-
-    /** Tracked, finished activities long enough for an effort that have none yet (saved before v4). */
-    @Query(
-        """SELECT id FROM activity WHERE source != 'MANUAL' AND distance_m >= :minDistanceM
-           AND id NOT IN (SELECT activity_id FROM best_effort)
-           AND id NOT IN (SELECT activity_id FROM recording_session)""",
-    )
-    suspend fun activitiesMissingEfforts(minDistanceM: Double): List<String>
 }
 
 @Dao

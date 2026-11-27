@@ -12,7 +12,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.await
-import app.paceon.core.network.SessionProvider
+import app.paceon.core.network.TokenStore
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -43,7 +43,7 @@ private val Context.syncDataStore by preferencesDataStore(name = "sync")
 @Singleton
 internal class WorkSyncManager @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val sessions: SessionProvider,
+    private val sessions: TokenStore,
     store: SyncStore,
     // Provider: the engine (and the API behind it) is only built when needed and cannot form a cycle.
     private val engine: Provider<SyncEngine>,

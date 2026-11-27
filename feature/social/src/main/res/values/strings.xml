@@ -11,14 +11,6 @@
     <string name="feed_empty_title">Nothing here yet</string>
     <string name="feed_empty_message">Your synced activities and those of the people you follow appear here. Use search to find people.</string>
 
-    <string name="stat_distance">Distance</string>
-    <string name="stat_moving_time">Moving time</string>
-    <string name="stat_elapsed_time">Elapsed time</string>
-    <string name="stat_avg_pace">Avg pace</string>
-    <string name="stat_avg_speed">Avg speed</string>
-    <string name="stat_max_speed">Max speed</string>
-    <string name="stat_elev_gain">Elevation gain</string>
-    <string name="stat_elev_loss">Elevation loss</string>
     <string name="gym_sets">Sets</string>
     <string name="gym_set">%1$s: %2$d reps</string>
     <string name="gym_set_weighted">%1$s: %2$d × %3$s kg</string>
@@ -89,10 +81,4 @@
     <string name="notification_follow_accepted">%1$s accepted your follow request</string>
     <string name="notification_kudos">%1$s gave kudos to your activity</string>
     <string name="notification_comment">%1$s commented on your activity</string>
-
-    <string name="error_network">Cannot reach the server. Check your connection.</string>
-    <string name="error_not_found">This is not available. It may have been deleted or is not shared with you.</string>
-    <string name="error_session_expired">Your session ended. Sign in again.</string>
-    <string name="error_rate_limited">Too many attempts. Wait a minute and try again.</string>
-    <string name="error_server">The server could not handle the request</string>
 </resources>

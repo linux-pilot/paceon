@@ -200,7 +200,7 @@ private fun ActiveContent(
     val current = state.currentSpeedMps?.toDouble()?.takeIf { it > 0 }
 
     Column(Modifier.fillMaxSize()) {
-        MapArea(styleUrl, route = state.route, position = state.route.lastOrNull(), Modifier.weight(1f))
+        MapArea(styleUrl, route = state.route, position = state.position, Modifier.weight(1f))
         Panel {
             if (state.paused) {
                 Text(stringResource(R.string.paused), style = MaterialTheme.typography.labelLarge)

@@ -157,12 +157,14 @@ internal class ProfileViewModel @Inject constructor(
 
     fun uploadPhoto(uri: Uri) = act {
         account.uploadPhoto(uri)
+        session.value?.let { social.forgetAvatar(it.userId) }
         me = me?.copy(hasPhoto = true)
         loadPhoto()
     }
 
     fun deletePhoto() = act {
         account.deletePhoto()
+        session.value?.let { social.forgetAvatar(it.userId) }
         me = me?.copy(hasPhoto = false)
         photo = null
     }
@@ -241,7 +243,8 @@ internal fun ProfileScreen(
 ) {
     val session by viewModel.session.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    var wasSignedIn by remember { mutableStateOf(false) }
+    // Saved: a plain remember resets while Privacy or a list covers this screen, missing a sign-out meanwhile.
+    var wasSignedIn by rememberSaveable { mutableStateOf(false) }
     // The server may end the session (revoked elsewhere, password reset): leave the screen.
     LaunchedEffect(session) {
         if (session != null) wasSignedIn = true else if (wasSignedIn) onSignedOut()

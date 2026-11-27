@@ -2,7 +2,6 @@ package app.paceon.feature.social
 
 import android.graphics.BitmapFactory
 import android.text.format.DateUtils
-import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
@@ -43,19 +42,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
-import app.paceon.core.common.formatDistance
-import app.paceon.core.common.formatDuration
-import app.paceon.core.common.formatElevation
-import app.paceon.core.common.formatPace
-import app.paceon.core.common.formatSpeed
 import app.paceon.core.data.AccountError
 import app.paceon.core.data.AccountException
+import app.paceon.core.data.messageRes
 import app.paceon.core.data.SocialRepository
 import app.paceon.core.designsystem.EmptyState
-import app.paceon.core.model.Metric
-import app.paceon.core.model.metrics
-import app.paceon.core.model.paceDistanceM
-import app.paceon.core.network.ActivityDto
 import app.paceon.core.network.FeedItem
 import app.paceon.core.network.Page
 import app.paceon.core.network.UserSummary
@@ -225,15 +216,6 @@ internal fun Loading(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
 }
 
-@StringRes
-private fun AccountError.messageRes(): Int = when (this) {
-    AccountError.NETWORK -> R.string.error_network
-    AccountError.NOT_FOUND -> R.string.error_not_found
-    AccountError.SESSION_EXPIRED -> R.string.error_session_expired
-    AccountError.RATE_LIMITED -> R.string.error_rate_limited
-    else -> R.string.error_server
-}
-
 @Composable
 internal fun AccountException.text(): String =
     message?.takeIf { error == AccountError.VALIDATION } ?: stringResource(error.messageRes())
@@ -282,21 +264,3 @@ internal fun UserRow(user: UserSummary, onClick: () -> Unit, trailing: (@Composa
 
 internal fun relativeTime(epochMs: Long): String =
     DateUtils.getRelativeTimeSpanString(epochMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
-
-/** Only metrics the type reports reliably and that were measured; [full] adds the detail-only ones. */
-internal fun activityStats(a: ActivityDto, full: Boolean): List<Pair<Int, String>> {
-    val metrics = a.type.metrics
-    val average = a.distanceM?.takeIf { a.movingTimeS > 0 }?.div(a.movingTimeS)?.takeIf { it > 0 }
-    return buildList {
-        if (Metric.DISTANCE in metrics) a.distanceM?.let { add(R.string.stat_distance to formatDistance(it)) }
-        add(R.string.stat_moving_time to formatDuration(a.movingTimeS))
-        if (full && a.elapsedTimeS != a.movingTimeS) add(R.string.stat_elapsed_time to formatDuration(a.elapsedTimeS))
-        if (Metric.PACE in metrics) average?.let { formatPace(it, a.type.paceDistanceM) }?.let { add(R.string.stat_avg_pace to it) }
-        if (Metric.SPEED in metrics) average?.let { add(R.string.stat_avg_speed to formatSpeed(it)) }
-        if (full && Metric.MAX_SPEED in metrics) a.maxSpeedMps?.let { add(R.string.stat_max_speed to formatSpeed(it)) }
-        if (Metric.ELEVATION in metrics) {
-            a.elevGainM?.let { add(R.string.stat_elev_gain to formatElevation(it)) }
-            if (full) a.elevLossM?.let { add(R.string.stat_elev_loss to formatElevation(it)) }
-        }
-    }
-}

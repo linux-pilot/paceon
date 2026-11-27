@@ -80,7 +80,7 @@ Key decisions:
   have a distance.
 - **Personal records** come from GPS tracks only (recorded or imported, never manual entries).
   Best efforts (1 km … marathon) are computed once when a track is saved and stored in
-  `best_effort` (Room v4); activities saved earlier are backfilled on app start. An effort is the
+  `best_effort` (Room v4). An effort is the
   shortest elapsed time between two fixes covering the distance, without interpolation, so it is
   never faster than what was recorded. Efforts or max speeds above the type's plausible top speed
   are GPS errors and are ignored.

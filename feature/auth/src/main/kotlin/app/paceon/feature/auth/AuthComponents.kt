@@ -11,18 +11,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentType
@@ -36,21 +31,12 @@ import androidx.compose.ui.unit.dp
 import app.paceon.core.data.AccountError
 import app.paceon.core.data.AccountException
 import app.paceon.core.data.MAX_EMAIL_LENGTH
+import app.paceon.core.designsystem.BackTopBar
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AuthScaffold(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(title) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.navigate_back))
-                    }
-                },
-            )
-        },
+        topBar = { BackTopBar(title, onBack) },
     ) { padding ->
         Column(
             Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -101,8 +87,8 @@ internal fun ErrorMessage(error: AccountException?) {
         AccountError.NETWORK -> stringResource(R.string.error_network)
         AccountError.INVALID_CREDENTIALS -> stringResource(R.string.error_invalid_credentials)
         AccountError.EMAIL_NOT_VERIFIED -> stringResource(R.string.error_email_not_verified)
-        AccountError.EMAIL_TAKEN -> stringResource(R.string.error_email_taken)
         AccountError.USERNAME_TAKEN -> stringResource(R.string.error_username_taken)
+        AccountError.REGISTRATION_CLOSED -> stringResource(R.string.error_registration_closed)
         AccountError.RATE_LIMITED -> stringResource(R.string.error_rate_limited)
         AccountError.LOCAL_NETWORK_DENIED -> stringResource(R.string.error_local_network_denied)
         AccountError.VALIDATION -> error.message ?: stringResource(R.string.error_server)

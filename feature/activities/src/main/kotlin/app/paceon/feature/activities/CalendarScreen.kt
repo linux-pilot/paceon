@@ -26,7 +26,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -54,8 +53,10 @@ import app.paceon.core.common.formatDuration
 import app.paceon.core.data.ActivityRepository
 import app.paceon.core.data.localDate
 import app.paceon.core.data.totals
+import app.paceon.core.data.weekStart
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.PlannedWorkoutEntity
+import app.paceon.core.designsystem.BackTopBar
 import app.paceon.core.designsystem.StatItem
 import app.paceon.core.designsystem.StatRow
 import app.paceon.core.designsystem.labelRes
@@ -108,16 +109,7 @@ internal fun CalendarScreen(
     }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.calendar_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.navigate_back))
-                    }
-                },
-            )
-        },
+        topBar = { BackTopBar(stringResource(R.string.calendar_title), onBack) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 text = { Text(stringResource(R.string.plan_workout)) },

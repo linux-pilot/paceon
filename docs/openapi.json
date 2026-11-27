@@ -2088,7 +2088,7 @@
         "properties": {
           "points": {
             "nullable": true,
-            "maxItems": 500000,
+            "maxItems": 300000,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TrackPointDto"

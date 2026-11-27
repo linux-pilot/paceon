@@ -10,6 +10,8 @@ export function config() {
     jwtSecret,
     publicBaseUrl: required('PUBLIC_BASE_URL').replace(/\/+$/, ''),
     trustProxy: parseTrustProxy(env.TRUST_PROXY),
+    /** REGISTRATION_OPEN=false closes sign-ups, e.g. once everyone on a private instance has an account. */
+    registrationOpen: env.REGISTRATION_OPEN !== 'false',
     smtp: {
       host: env.SMTP_HOST ?? '',
       port: Number(env.SMTP_PORT || 587),

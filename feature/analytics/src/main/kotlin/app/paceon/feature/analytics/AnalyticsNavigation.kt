@@ -13,7 +13,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import javax.inject.Inject
 
@@ -38,9 +37,4 @@ internal class AnalyticsViewModel @Inject constructor(repository: ActivityReposi
         repository.observeActivities().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val bestEfforts: StateFlow<List<BestEffortEntity>> =
         repository.observeBestEfforts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    init {
-        // No-op once every tracked activity has its efforts; Home is the start screen, so this runs early.
-        viewModelScope.launch { repository.backfillBestEfforts() }
-    }
 }

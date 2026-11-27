@@ -39,6 +39,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import app.paceon.core.data.ActivityRepository
 import app.paceon.core.database.PlannedWorkoutEntity
+import app.paceon.core.designsystem.R as DesignR
 import app.paceon.core.designsystem.labelRes
 import app.paceon.core.designsystem.Section
 import app.paceon.core.model.ActivityType
@@ -53,8 +54,11 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 /** Raw text of the plan form; parsed only on save. */
+@Serializable
 internal data class PlanForm(
     val type: ActivityType = ActivityType.RUN,
     val title: String = "",
@@ -77,7 +81,7 @@ private fun String.wholeOrNull(): Int? = if (isBlank()) 0 else trim().toIntOrNul
 
 @HiltViewModel
 internal class PlannedWorkoutEditViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
     private val repository: ActivityRepository,
 ) : ViewModel() {
     private val route = savedStateHandle.toRoute<PlannedWorkoutEditRoute>()
@@ -96,12 +100,15 @@ internal class PlannedWorkoutEditViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             existing = route.id?.let { repository.getPlannedWorkout(it) }
-            form = existing?.toForm() ?: PlanForm(epochDay = route.epochDay)
+            // A form restored after process death keeps what was typed (see FORM_KEY).
+            form = savedStateHandle.get<String>(FORM_KEY)?.let { Json.decodeFromString(PlanForm.serializer(), it) }
+                ?: existing?.toForm()
+                ?: PlanForm(epochDay = route.epochDay)
         }
     }
 
     fun update(transform: (PlanForm) -> PlanForm) {
-        form = form?.let(transform)
+        form = form?.let(transform)?.also { savedStateHandle[FORM_KEY] = Json.encodeToString(PlanForm.serializer(), it) }
     }
 
     fun save(defaultTitle: String, onDone: () -> Unit) {
@@ -168,7 +175,7 @@ internal fun PlannedWorkoutEditScreen(onDone: () -> Unit, viewModel: PlannedWork
                 actions = {
                     if (!viewModel.isNew) {
                         IconButton(onClick = { confirmDelete = true }) {
-                            Icon(painterResource(R.drawable.ic_delete), stringResource(R.string.delete))
+                            Icon(painterResource(DesignR.drawable.ic_delete), stringResource(R.string.delete))
                         }
                     }
                     TextButton(onClick = { viewModel.save(defaultTitle, onDone) }, enabled = form != null) {

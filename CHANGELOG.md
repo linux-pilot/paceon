@@ -5,6 +5,42 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (audit 4)
+- Social screens (activity, profile, lists, notifications, search) leave when the account changes,
+  so a tab's saved back stack can no longer show the previous account's data after signing out or in.
+- Android sync: an activity the server rejects (400, or 413 from a proxy body limit) is no longer
+  re-uploaded with its whole track on every run; editing it or signing in to another account queues it again.
+- Manual activity and planned workout forms keep typed text when Android kills the app in the background.
+- Profile leaves the screen when the session ended while Privacy or a followers list covered it.
+- The remote activity map no longer reloads while scrolling comments; feed cards update after kudos
+  or comments in the detail screen; text typed while a comment is sending is kept; a changed own
+  profile photo shows at once.
+- One shared error-to-message mapping (core:data) and one activity stat row (design system) replace
+  drifted copies; `weekStart` is shared by calendar and analytics; unused API error constants removed.
+
+### Fixed (audit 3)
+- Record screen no longer crashes when an interrupted recording is restored after the clock moved
+  backwards (reboot, network time correction).
+- Backend: `REGISTRATION_OPEN=false` closes sign-ups (403 `REGISTRATION_CLOSED`, shown by the app).
+- Track imports and uploads are limited to 300 000 points (was 500 000), so every importable track
+  fits the server's 50 MB upload limit instead of failing with 413 and being re-sent on every sync.
+- Android: signing in no longer keeps a stale "previous account", which could later mark every
+  activity for a full re-upload after a Keystore reset.
+- Recorder test for start, pause, resume and finish (flush on pause, new segment after resume).
+
+### Fixed (audit 2)
+- Android sync: an activity the server refuses as too large (413, e.g. a reverse proxy body limit)
+  stays marked for upload and no longer stops the run, so the other activities and the pull still sync.
+- Backend: registering with an email that already has an account answers like a new sign-up and
+  mails the owner instead (`EMAIL_TAKEN` is gone), so sign-up no longer reveals who has an account.
+- Record screen: the GPS status no longer flickers between "Searching" and "Poor"/"network" while
+  only inaccurate fixes arrive; "Searching" now means no fix at all for 10 s.
+- Recording keeps the live route as stored batches (one list copy per flush instead of per fix);
+  the position dot still follows every accepted fix.
+- Removed the best-effort backfill (only pre-release databases needed it) and the single-use
+  `SessionProvider` interface; `BackTopBar`, the back arrow and the delete icon live only in the
+  design system.
+
 ### Fixed (audit)
 - Backend: activity uploads with an expired access token answered 413 instead of 401, so the app
   never refreshed its token and large recorded tracks never synced. Mail is sent without blocking
@@ -94,8 +130,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   distance, time, elevation, activity count and pace/speed; tap a bar for that period's statistics.
 - Personal records from GPS tracks: longest distance, most elevation gain, max speed, and fastest
   1 km, 5 km, 10 km, half marathon and marathon; each record opens its activity.
-- Room v4 `best_effort` table (auto-migration), filled when a track is saved and backfilled for
-  older activities.
+- Room v4 `best_effort` table (auto-migration), filled when a track is saved.
 
 ### Added
 - Network location fallback while GPS has no fix (Record screen shows "network location");

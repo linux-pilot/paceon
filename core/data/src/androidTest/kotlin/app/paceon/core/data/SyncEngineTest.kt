@@ -145,6 +145,31 @@ class SyncEngineTest {
     }
 
     @Test
+    fun tooLarge_413_notResentUntilEdited_restOfRunContinues() = runBlocking {
+        db.activityDao().upsert(activity("big"))
+        db.activityDao().upsert(activity("small"))
+        var bigPuts = 0
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                "/api/v1/activities/big" -> MockResponse.Builder().code(413).build().also { bigPuts++ }
+                "/api/v1/activities/small" -> ok(SyncResult.serializer(), SyncResult("small", 1))
+                else -> ok(ChangesPage.serializer(), ChangesPage(emptyList(), nextCursor = "c1", hasMore = false))
+            }
+        }
+
+        engine.sync()
+        engine.sync()
+
+        assertEquals("a rejected track is not re-sent every run", 1, bigPuts)
+        assertFalse(db.activityDao().getById("small")!!.dirty)
+        assertEquals("the pull still ran", "c1", store.cursor())
+
+        db.activityDao().upsert(activity("big", updatedAt = 2_000))
+        engine.sync()
+        assertEquals("an edit queues it again", 2, bigPuts)
+    }
+
+    @Test
     fun conflict_localNewer_overwritesServer() = runBlocking {
         db.activityDao().upsert(activity("a", updatedAt = 2_000, remoteVersion = 1))
         server.enqueue(conflict(RemoteActivity("a", 3, false, false, dto("a", updatedAt = 1_500, title = "Server"))))

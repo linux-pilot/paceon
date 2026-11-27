@@ -123,12 +123,15 @@ describe('auth', () => {
     const n = randomUUID().slice(0, 8);
     const email = `a${n}@example.test`;
     await api().post('/api/v1/auth/register').send({ email, username: `a_${n}`, password: PASSWORD }).expect(201, {});
-    expect((await api().post('/api/v1/auth/register').send({ email: email.toUpperCase(), username: `b_${n}`, password: PASSWORD }).expect(409)).body.code).toBe('EMAIL_TAKEN');
+    const link = mailLink(email);
+    // A taken email answers like a new sign-up; only the owner learns about it, by mail.
+    await api().post('/api/v1/auth/register').send({ email: email.toUpperCase(), username: `b_${n}`, password: PASSWORD }).expect(201, {});
+    expect(mails.at(-1)).toMatchObject({ to: email, subject: 'Your Paceon account' });
+    expect((await app.get(DataSource).query('SELECT 1 FROM users WHERE username = $1', [`b_${n}`])).length).toBe(0);
     expect((await api().post('/api/v1/auth/register').send({ email: `b${n}@example.test`, username: `a_${n}`, password: PASSWORD }).expect(409)).body.code).toBe('USERNAME_TAKEN');
     expect((await api().post('/api/v1/auth/register').send({ email: 'x@example.test', username: 'NO', password: 'short' }).expect(400)).body.code).toBe('VALIDATION_FAILED');
 
     expect((await api().post('/api/v1/auth/login').send({ email, password: PASSWORD }).expect(403)).body.code).toBe('EMAIL_NOT_VERIFIED');
-    const link = mailLink(email);
     expect(link).toMatch(/^\/api\/v1\/auth\/verify-email\?token=/);
     const page = await api().get(link).expect(200);
     expect(page.headers['content-type']).toMatch(/text\/html/);
@@ -159,13 +162,26 @@ describe('auth', () => {
     await api().post('/api/v1/auth/verify-email/resend').send({ email: `nobody${n}@example.test` }).expect(202);
   });
 
+  it('refuses sign-ups while REGISTRATION_OPEN=false', async () => {
+    const n = randomUUID().slice(0, 8);
+    process.env.REGISTRATION_OPEN = 'false';
+    try {
+      const res = await api().post('/api/v1/auth/register').send({ email: `closed${n}@example.test`, username: `closed_${n}`, password: PASSWORD }).expect(403);
+      expect(res.body.code).toBe('REGISTRATION_CLOSED');
+    } finally {
+      delete process.env.REGISTRATION_OPEN;
+    }
+    await api().post('/api/v1/auth/register').send({ email: `closed${n}@example.test`, username: `closed_${n}`, password: PASSWORD }).expect(201);
+  });
+
   it('frees the email and username of an unverified sign-up whose link expired', async () => {
     const n = randomUUID().slice(0, 8);
     const email = `stale${n}@example.test`;
     await api().post('/api/v1/auth/register').send({ email, username: `stale_${n}`, password: PASSWORD }).expect(201);
-    await api().post('/api/v1/auth/register').send({ email, username: `other_${n}`, password: PASSWORD }).expect(409);
+    await api().post('/api/v1/auth/register').send({ email: `other${n}@example.test`, username: `stale_${n}`, password: PASSWORD }).expect(409);
     await app.get(DataSource).query(`UPDATE users SET created_at = now() - interval '25 hours' WHERE email = $1`, [email]);
     await api().post('/api/v1/auth/register').send({ email, username: `stale_${n}`, password: PASSWORD }).expect(201);
+    expect(mailLink(email)).toMatch(/^\/api\/v1\/auth\/verify-email\?token=/); // a new account, not the "already registered" notice
   });
 
   it('verifies the email of an unverified account through a password reset', async () => {

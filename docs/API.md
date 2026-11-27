@@ -6,8 +6,8 @@ Enums use the Android names: `ActivityType` (RUN, RIDE, WALK, HIKE, SWIM, INDOOR
 GYM, CUSTOM), `Visibility` (PUBLIC, FOLLOWERS, PRIVATE), `ActivitySource` (RECORDED, MANUAL, IMPORTED).
 
 Errors use Nest's shape plus a machine-readable `code`:
-`{ "statusCode": 409, "error": "Conflict", "message": "…", "code": "EMAIL_TAKEN" }`.
-Codes: `EMAIL_TAKEN`, `USERNAME_TAKEN`, `INVALID_CREDENTIALS`, `EMAIL_NOT_VERIFIED`, `INVALID_TOKEN`,
+`{ "statusCode": 409, "error": "Conflict", "message": "…", "code": "USERNAME_TAKEN" }`.
+Codes: `USERNAME_TAKEN`, `REGISTRATION_CLOSED`, `INVALID_CREDENTIALS`, `EMAIL_NOT_VERIFIED`, `INVALID_TOKEN`,
 `VERSION_CONFLICT`, `ACTIVITY_DELETED`, `VALIDATION_FAILED`.
 
 ## Authentication
@@ -20,7 +20,7 @@ answer was lost). Auth endpoints and `DELETE /me` are rate limited (10 requests/
 
 | Method | Path | Body | Result |
 |---|---|---|---|
-| POST | `/api/v1/auth/register` | `{email, username, password}` | 201 `{}`; sends a verification mail. 409 `EMAIL_TAKEN` / `USERNAME_TAKEN` (an unverified account older than 24 h no longer holds its email or username; it is deleted) |
+| POST | `/api/v1/auth/register` | `{email, username, password}` | 201 `{}`; sends a verification mail. A registered email answers the same 201 (no account enumeration) and its owner gets an "account already exists" mail instead; nothing is created. 409 `USERNAME_TAKEN` (an unverified account older than 24 h no longer holds its email or username; it is deleted). 403 `REGISTRATION_CLOSED` while the server sets `REGISTRATION_OPEN=false` |
 | GET | `/api/v1/auth/verify-email?token=` | — | HTML page (verified / link expired) |
 | POST | `/api/v1/auth/verify-email/resend` | `{email}` | 202 always (no account enumeration) |
 | POST | `/api/v1/auth/login` | `{email, password}` | 200 `TokenPair`; 401 `INVALID_CREDENTIALS`; 403 `EMAIL_NOT_VERIFIED` |
@@ -95,7 +95,7 @@ RemoteActivity  = {id, version, deleted, hasTrack, activity: ActivityDto?}   (ac
 
 PUT rules:
 - Unknown id → created with version 1. `points` are stored when given (validated like an import:
-  coordinates in range, times present and not backwards, ≤ 500 000 points; request body ≤ 50 MB,
+  coordinates in range, times present and not backwards, ≤ 300 000 points; request body ≤ 50 MB,
   uncompressed, accepted only with a valid access token — a PUT without one answers 401 before the
   body is read, so clients refresh and retry; other requests are limited to 100 kB).
   Times (`startTime`, `updatedAt`, point `time`) are ≤ 8.64e15; `setIndex`, `reps`, `segment` ≤ 2³¹−1;
@@ -178,9 +178,10 @@ PUBLIC profile, PRIVATE default activity visibility and `hideStartFinishM` 200.
   `dirty = 0` only if `updated_at` is unchanged since it was read (an edit made meanwhile stays
   dirty and is pushed against the new version). Every local deletion is queued, even of an
   activity this device never uploaded (it may exist remotely); pending deletions are DELETEd and
-  204 or 404 clears them. A PUT answered 400 (invalid) leaves that activity dirty; one answered 404
-  (owned by another account) becomes `dirty = 0` and stays on this device only. Either way the run
-  continues with the next one. The Android forms cap texts at the server's limits.
+  204 or 404 clears them. A PUT answered 400 (invalid), 413 (too large for the server or its proxy)
+  or 404 (owned by another account) becomes `dirty = 0` and stays on this device only, so its track
+  is not re-sent every run; editing it queues it again. Either way
+  the run continues with the next one. The Android forms cap texts at the server's limits.
 - Pull: changes after the stored cursor; deleted → removed locally; unknown → inserted clean, its
   track fetched and best efforts computed; known and clean → metadata updated; known and dirty →
   kept (the next push resolves it by `updatedAt`). The cursor is saved after every page.

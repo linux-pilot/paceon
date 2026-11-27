@@ -174,7 +174,9 @@ async function loadSets(m: EntityManager, ids: string[]): Promise<Map<string, Gy
   const byActivity = new Map<string, GymSet[]>();
   if (!ids.length) return byActivity;
   for (const set of await m.find(GymSet, { where: { activityId: In(ids) }, order: { setIndex: 'ASC' } })) {
-    byActivity.set(set.activityId, [...(byActivity.get(set.activityId) ?? []), set]);
+    const sets = byActivity.get(set.activityId);
+    if (sets) sets.push(set);
+    else byActivity.set(set.activityId, [set]);
   }
   return byActivity;
 }

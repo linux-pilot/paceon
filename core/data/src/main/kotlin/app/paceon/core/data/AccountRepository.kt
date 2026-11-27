@@ -9,6 +9,7 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.scale
 import app.paceon.core.network.ACCESS_LOCAL_NETWORK
@@ -65,7 +66,7 @@ private const val LOGOUT_TIMEOUT_MS = 5_000L
 private const val TAG = "AccountRepository"
 
 enum class AccountError {
-    INVALID_URL, INSECURE_URL, NETWORK, INVALID_CREDENTIALS, EMAIL_NOT_VERIFIED, EMAIL_TAKEN, USERNAME_TAKEN,
+    INVALID_URL, INSECURE_URL, NETWORK, INVALID_CREDENTIALS, EMAIL_NOT_VERIFIED, USERNAME_TAKEN, REGISTRATION_CLOSED,
     SESSION_EXPIRED, RATE_LIMITED, VALIDATION, INVALID_IMAGE, SERVER,
 
     /** Missing, or not visible to the caller (the server answers both alike). */
@@ -73,6 +74,19 @@ enum class AccountError {
 
     /** The server is on the local network and the user refused Android 17's local network permission. */
     LOCAL_NETWORK_DENIED,
+}
+
+/** Snackbar text of an error on the profile and social screens; sign-in words its errors itself. */
+@StringRes
+fun AccountError.messageRes(): Int = when (this) {
+    AccountError.NETWORK -> R.string.error_network
+    AccountError.INVALID_CREDENTIALS -> R.string.error_wrong_password
+    AccountError.USERNAME_TAKEN -> R.string.error_username_taken
+    AccountError.SESSION_EXPIRED -> R.string.error_session_expired
+    AccountError.RATE_LIMITED -> R.string.error_rate_limited
+    AccountError.INVALID_IMAGE -> R.string.error_invalid_image
+    AccountError.NOT_FOUND -> R.string.error_not_found
+    else -> R.string.error_server
 }
 
 /** [message] is the server's text when it sent one (shown for [AccountError.VALIDATION]). */
@@ -251,8 +265,8 @@ internal suspend fun <T> serverCall(block: suspend () -> T): T = try {
     val error = when (body?.code) {
         ApiErrorCode.INVALID_CREDENTIALS -> AccountError.INVALID_CREDENTIALS
         ApiErrorCode.EMAIL_NOT_VERIFIED -> AccountError.EMAIL_NOT_VERIFIED
-        ApiErrorCode.EMAIL_TAKEN -> AccountError.EMAIL_TAKEN
         ApiErrorCode.USERNAME_TAKEN -> AccountError.USERNAME_TAKEN
+        ApiErrorCode.REGISTRATION_CLOSED -> AccountError.REGISTRATION_CLOSED
         ApiErrorCode.INVALID_TOKEN -> AccountError.SESSION_EXPIRED
         ApiErrorCode.VALIDATION_FAILED -> AccountError.VALIDATION
         else -> when (e.code()) {

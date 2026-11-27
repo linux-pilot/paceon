@@ -24,7 +24,7 @@ import javax.inject.Singleton
         AutoMigration(from = 1, to = 2),
         // v3: recording_session table (GPS recording recovery).
         AutoMigration(from = 2, to = 3),
-        // v4: best_effort table (personal records); filled for older activities by a backfill.
+        // v4: best_effort table (personal records).
         AutoMigration(from = 3, to = 4),
         // v5: planned_workout table (training calendar).
         AutoMigration(from = 4, to = 5),

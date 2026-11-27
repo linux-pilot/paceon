@@ -15,6 +15,8 @@ import app.paceon.core.model.ActivityType
 import app.paceon.core.model.RecordingStatus
 import app.paceon.core.model.TrackPoint
 import app.paceon.core.model.Visibility
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -24,6 +26,25 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+
+private const val M_PER_DEGREE_LAT = 111_195.08
+
+private class FakeSync : SyncManager {
+    var requests = 0
+    override val status = MutableStateFlow(SyncStatus())
+    override fun requestSync() { requests++ }
+    override suspend fun onLoggedOut() = Unit
+    override suspend fun onAccountChanged() = Unit
+}
+
+private fun recordedRun(id: String, start: Long) = ActivityEntity(
+    id = id, type = ActivityType.RUN, title = "Run", startTime = start, zoneId = "UTC",
+    distanceM = null, movingTimeS = 0, elapsedTimeS = 0, elevGainM = null, elevLossM = null,
+    maxSpeedMps = null, visibility = Visibility.PRIVATE, source = ActivitySource.RECORDED,
+    createdAt = start, updatedAt = start,
+)
+
+private fun fix(northM: Double, time: Long) = TrackPoint(time = time, lat = 52.0 + northM / M_PER_DEGREE_LAT, lon = 13.0, hAccuracy = 5f)
 
 @RunWith(AndroidJUnit4::class)
 class RecorderTest {
@@ -37,28 +58,13 @@ class RecorderTest {
     fun processDeathWhileRecording_restoresPaused_finishEndsAtLastFix() = runBlocking {
         // Started an hour ago; the process died 190 s in, after the last stored fix.
         val start = System.currentTimeMillis() - 3_600_000
-        db.activityDao().upsert(
-            ActivityEntity(
-                id = "run", type = ActivityType.RUN, title = "Run", startTime = start, zoneId = "UTC",
-                distanceM = null, movingTimeS = 0, elapsedTimeS = 0, elevGainM = null, elevLossM = null,
-                maxSpeedMps = null, visibility = Visibility.PRIVATE, source = ActivitySource.RECORDED,
-                createdAt = start, updatedAt = start,
-            ),
-        )
+        db.activityDao().upsert(recordedRun("run", start))
         db.recordingSessionDao().upsert(RecordingSessionEntity("run", RecordingStatus.RECORDING, 0, start))
         // 10 fixes, 60 m north every 20 s: 540 m at 3 m/s.
-        val points = List(10) { i ->
-            TrackPoint(time = start + 10_000 + i * 20_000L, lat = 52.0 + i * 60 / 111_195.08, lon = 13.0, hAccuracy = 5f)
-        }
+        val points = List(10) { i -> fix(i * 60.0, start + 10_000 + i * 20_000L) }
         db.trackPointDao().insertAll(points.mapIndexed { seq, p -> p.toEntity("run", seq) })
 
-        var syncRequests = 0
-        val sync = object : SyncManager {
-            override val status = MutableStateFlow(SyncStatus())
-            override fun requestSync() { syncRequests++ }
-            override suspend fun onLoggedOut() = Unit
-            override suspend fun onAccountChanged() = Unit
-        }
+        val sync = FakeSync()
         val recorder = Recorder(context, db, LocationSource(context), SettingsRepository(context), sync)
         val restored = recorder.state.first { it != RecordingState.Loading } as RecordingState.Active
 
@@ -71,9 +77,62 @@ class RecorderTest {
 
         assertNull(db.recordingSessionDao().get())
         assertEquals(RecordingState.Idle, recorder.state.value)
-        assertEquals("a finished recording is uploaded", 1, syncRequests)
+        assertEquals("a finished recording is uploaded", 1, sync.requests)
         val saved = db.activityDao().getById("run")!!
         assertEquals("elapsed time ignores the hour after the process died", 190L, saved.elapsedTimeS)
         assertEquals(540.0, saved.distanceM!!, 1.0)
+    }
+
+    @Test
+    fun restoreAfterClockMovedBack_staysPausedWithoutCrashing() = runBlocking {
+        val now = System.currentTimeMillis()
+        db.activityDao().upsert(recordedRun("run", now))
+        // Resumed "an hour from now": the clock was corrected backwards before the app restarted.
+        db.recordingSessionDao().upsert(RecordingSessionEntity("run", RecordingStatus.RECORDING, 5_000, now + 3_600_000))
+
+        val recorder = Recorder(context, db, LocationSource(context), SettingsRepository(context), FakeSync())
+        val restored = recorder.state.first { it != RecordingState.Loading } as RecordingState.Active
+
+        assertTrue(restored.paused)
+        assertEquals(5_000L, restored.activeMs)
+    }
+
+    @Test
+    fun startPauseResumeFinish_pauseStoresBufferedPoints_resumeStartsNewSegment() = runBlocking {
+        val events = MutableSharedFlow<LocationEvent>(extraBufferCapacity = 64)
+        val location = object : LocationSource(context) {
+            override fun updates(intervalMs: Long): Flow<LocationEvent> = events
+        }
+        val recorder = Recorder(context, db, location, SettingsRepository(context), FakeSync())
+        recorder.state.first { it == RecordingState.Idle }
+        // The test app is not a Hilt app, so RecordingService could not get its Recorder.
+        recorder.serviceRunning = true
+
+        suspend fun feed(fixes: List<TrackPoint>) {
+            events.subscriptionCount.first { it > 0 }
+            fixes.forEach { events.emit(LocationEvent.Fix(it)) }
+            recorder.state.first { (it as RecordingState.Active).position?.time == fixes.last().time }
+        }
+
+        recorder.start(ActivityType.RUN, "Run")
+        val id = (recorder.state.first { it is RecordingState.Active } as RecordingState.Active).activityId
+        val t0 = System.currentTimeMillis()
+        // 5 fixes 4 m apart, 1 s apart: fewer and quicker than a flush batch, so only pausing stores them.
+        feed(List(5) { i -> fix(i * 4.0, t0 + i * 1_000L) })
+
+        recorder.pause()
+        recorder.state.first { (it as RecordingState.Active).paused }
+        assertEquals("pausing stores the buffered points", 5, db.trackPointDao().getForActivity(id).size)
+
+        recorder.resume()
+        recorder.state.first { !(it as RecordingState.Active).paused }
+        // Moved 500 m during the pause: that gap must not count as distance.
+        feed(List(5) { i -> fix(500.0 + i * 4.0, t0 + 60_000 + i * 1_000L) })
+
+        assertEquals(id, recorder.finish(save = true))
+        val points = db.trackPointDao().getForActivity(id)
+        assertEquals("finishing stores the buffered points", (0 until 10).toList(), points.map { it.seq })
+        assertEquals(List(5) { 0 } + List(5) { 1 }, points.map { it.segment })
+        assertEquals("two segments of 16 m, no distance across the pause", 32.0, db.activityDao().getById(id)!!.distanceM!!, 0.5)
     }
 }

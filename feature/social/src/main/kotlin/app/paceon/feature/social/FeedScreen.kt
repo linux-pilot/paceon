@@ -36,13 +36,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import app.paceon.core.data.AccountError
 import app.paceon.core.data.AccountException
 import app.paceon.core.data.SocialRepository
 import app.paceon.core.data.formatDateTime
-import app.paceon.core.designsystem.StatItem
-import app.paceon.core.designsystem.StatRow
+import app.paceon.core.designsystem.ActivityStatRow
 import app.paceon.core.designsystem.labelRes
 import app.paceon.core.network.FeedItem
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -77,6 +78,28 @@ internal class FeedViewModel @Inject constructor(private val social: SocialRepos
 
     fun toggleKudos(item: FeedItem) = feed.toggleKudos(item, social, viewModelScope) { notice = it }
 
+    /** The activity opened from the feed; its kudos and comments may change in the detail screen. */
+    private var opened: String? = null
+
+    fun onOpen(activityId: String) {
+        opened = activityId
+    }
+
+    /** Back from the detail screen: reloads only that card, so the scroll position and later pages stay. */
+    fun refreshOpened() {
+        val id = opened ?: return
+        opened = null
+        viewModelScope.launch {
+            try {
+                val fresh = social.feedItem(id)
+                feed.update { items -> items.map { if (it.activity.id == id) fresh else it } }
+            } catch (e: AccountException) {
+                // Deleted or no longer shared meanwhile; other failures keep the card as it was.
+                if (e.error == AccountError.NOT_FOUND) feed.update { items -> items.filterNot { it.activity.id == id } }
+            }
+        }
+    }
+
     fun noticeShown() {
         notice = null
     }
@@ -110,6 +133,10 @@ fun FeedTab(onOpenActivity: (String) -> Unit, onOpenUser: (String) -> Unit, onSi
     }
     val snackbar = remember { SnackbarHostState() }
     NoticeEffect(viewModel.notice, snackbar, viewModel::noticeShown)
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshOpened()
+        onPauseOrDispose {}
+    }
     Box {
         PagedList(
             viewModel.feed,
@@ -120,7 +147,10 @@ fun FeedTab(onOpenActivity: (String) -> Unit, onOpenUser: (String) -> Unit, onSi
             FeedCard(
                 item,
                 isOwn = item.owner.id == ownId,
-                onOpen = { onOpenActivity(item.activity.id) },
+                onOpen = {
+                    viewModel.onOpen(item.activity.id)
+                    onOpenActivity(item.activity.id)
+                },
                 onOpenUser = { onOpenUser(item.owner.id) },
                 onKudos = { viewModel.toggleKudos(item) },
             )
@@ -152,9 +182,7 @@ internal fun FeedCard(item: FeedItem, isOwn: Boolean, onOpen: () -> Unit, onOpen
             }
         }
         Text(a.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        StatRow {
-            activityStats(a, full = false).forEach { (label, value) -> StatItem(label, value) }
-        }
+        ActivityStatRow(a.type, a.distanceM, a.movingTimeS, a.elapsedTimeS, a.maxSpeedMps, a.elevGainM, a.elevLossM, full = false)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             KudosButton(item, isOwn, onKudos)
             Row(

@@ -15,8 +15,8 @@ import { JwtService } from '@nestjs/jwt';
 import { DataSource } from 'typeorm';
 
 export type ErrorCode =
-  | 'EMAIL_TAKEN'
   | 'USERNAME_TAKEN'
+  | 'REGISTRATION_CLOSED'
   | 'INVALID_CREDENTIALS'
   | 'EMAIL_NOT_VERIFIED'
   | 'INVALID_TOKEN'

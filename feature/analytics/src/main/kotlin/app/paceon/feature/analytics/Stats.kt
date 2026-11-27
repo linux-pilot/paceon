@@ -3,6 +3,7 @@ package app.paceon.feature.analytics
 import app.paceon.core.data.Totals
 import app.paceon.core.data.localDate
 import app.paceon.core.data.totals
+import app.paceon.core.data.weekStart
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.BestEffortEntity
 import app.paceon.core.model.ActivitySource
@@ -16,7 +17,7 @@ import java.time.temporal.WeekFields
 internal enum class Period { WEEK, MONTH, YEAR }
 
 internal fun Period.startOf(date: LocalDate, weekFields: WeekFields): LocalDate = when (this) {
-    Period.WEEK -> date.with(weekFields.dayOfWeek(), 1)
+    Period.WEEK -> weekStart(date, weekFields)
     Period.MONTH -> date.withDayOfMonth(1)
     Period.YEAR -> date.withDayOfYear(1)
 }

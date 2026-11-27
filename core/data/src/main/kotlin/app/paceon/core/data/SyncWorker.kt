@@ -5,7 +5,7 @@ import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import app.paceon.core.network.SessionProvider
+import app.paceon.core.network.TokenStore
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import retrofit2.HttpException
@@ -18,7 +18,7 @@ class SyncWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val engine: SyncEngine,
     private val store: SyncStore,
-    private val sessions: SessionProvider,
+    private val sessions: TokenStore,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         if (sessions.currentSession() == null) return Result.success()

@@ -13,6 +13,7 @@ import app.paceon.core.network.PublicUser
 import app.paceon.core.network.Session
 import app.paceon.core.network.TokenStore
 import app.paceon.core.network.UserSummary
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -26,6 +27,9 @@ private const val AVATAR_CACHE_BYTES = 4 * 1024 * 1024
 @Singleton
 class SocialRepository @Inject constructor(private val api: PaceonApi, tokenStore: TokenStore) {
     val session: StateFlow<Session?> = tokenStore.session
+
+    /** The signed-in account's id; emits only once the stored session is loaded. */
+    val userId: Flow<String?> = tokenStore.userId
 
     private val avatars = object : LruCache<String, ByteArray>(AVATAR_CACHE_BYTES) {
         override fun sizeOf(key: String, value: ByteArray) = value.size
@@ -87,5 +91,10 @@ class SocialRepository @Inject constructor(private val api: PaceonApi, tokenStor
         if (owner != avatarsOwner) avatars.evictAll().also { avatarsOwner = owner }
         avatars.get(userId)?.let { return it }
         return serverCall { photoOrNull(api, userId) }?.also { avatars.put(userId, it) }
+    }
+
+    /** Drops a cached photo, e.g. one's own after changing it. */
+    fun forgetAvatar(userId: String) {
+        avatars.remove(userId)
     }
 }

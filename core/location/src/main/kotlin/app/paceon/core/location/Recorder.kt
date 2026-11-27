@@ -55,7 +55,7 @@ private const val TAG = "Recorder"
 private const val FLUSH_POINTS = 10
 private const val FLUSH_MS = 10_000L
 
-/** No usable fix for this long shows "searching for GPS". */
+/** No fix at all for this long shows "searching for GPS"; inaccurate fixes keep showing their own status. */
 private const val SIGNAL_LOST_MS = 10_000L
 
 /** Default GPS interval: slower activities need fewer fixes for the same track quality. */
@@ -85,7 +85,10 @@ sealed interface RecordingState {
         val currentSpeedMps: Float?,
         val gps: GpsStatus,
         val accuracyM: Float?,
+        /** Stored points; grows once per flush (every few seconds) instead of copying the list on every fix. */
         val route: List<TrackPoint>,
+        /** The latest accepted point, for the live position dot. */
+        val position: TrackPoint?,
     ) : RecordingState {
         fun activeMsAt(now: Long): Long = activeMs + (resumedAt?.let { (now - it).coerceAtLeast(0) } ?: 0)
     }
@@ -177,6 +180,7 @@ class Recorder @Inject constructor(
                     gps = GpsStatus.SEARCHING,
                     accuracyM = null,
                     route = emptyList(),
+                    position = null,
                 )
                 ensureService()
                 startLocation(type)
@@ -298,7 +302,8 @@ class Recorder @Inject constructor(
         if (session.status == RecordingStatus.RECORDING) {
             // The process died while recording: count time up to the last stored fix, then pause.
             val resumedAt = session.resumedAt ?: activity.startTime
-            val stoppedAt = (points.lastOrNull()?.time ?: resumedAt).coerceIn(resumedAt, System.currentTimeMillis())
+            // maxOf: the clock may have moved back since resumedAt (reboot, network time correction).
+            val stoppedAt = (points.lastOrNull()?.time ?: resumedAt).coerceIn(resumedAt, maxOf(resumedAt, System.currentTimeMillis()))
             activeMs += stoppedAt - resumedAt
             interruptedWhileRecording = true
             db.recordingSessionDao().upsert(session.copy(status = RecordingStatus.PAUSED, activeMs = activeMs, resumedAt = null))
@@ -315,6 +320,7 @@ class Recorder @Inject constructor(
             gps = GpsStatus.SEARCHING,
             accuracyM = null,
             route = points,
+            position = points.lastOrNull(),
         )
     }
 
@@ -357,8 +363,8 @@ class Recorder @Inject constructor(
             is LocationEvent.Fix -> {
                 val currentTrack = track ?: return
                 val fix = event.point
+                lastFixAt = SystemClock.elapsedRealtime()
                 val usable = (fix.hAccuracy ?: Float.MAX_VALUE) <= MAX_FIX_ACCURACY_M
-                if (usable) lastFixAt = SystemClock.elapsedRealtime()
                 val point = currentTrack.add(fix)
                 if (point != null) buffer += point.toEntity(a.activityId, nextSeq++)
                 _state.value = a.copy(
@@ -367,7 +373,7 @@ class Recorder @Inject constructor(
                     currentSpeedMps = fix.speed.takeIf { usable },
                     gps = event.status,
                     accuracyM = fix.hAccuracy,
-                    route = if (point != null) a.route + point else a.route,
+                    position = point ?: a.position,
                 )
                 if (buffer.size >= FLUSH_POINTS || (buffer.isNotEmpty() && fix.time - buffer.first().time >= FLUSH_MS)) flush()
             }
@@ -381,6 +387,7 @@ class Recorder @Inject constructor(
         try {
             // The batch is already out of the buffer; cancellation (stopLocation) must not drop it mid-insert.
             withContext(NonCancellable) { db.trackPointDao().insertAll(batch) }
+            active?.let { a -> _state.value = a.copy(route = a.route + batch.map { it.toModel() }) }
         } catch (e: SQLiteException) {
             // Keep the points in memory and retry with the next batch rather than losing them.
             Log.e(TAG, "Could not store ${batch.size} track points", e)

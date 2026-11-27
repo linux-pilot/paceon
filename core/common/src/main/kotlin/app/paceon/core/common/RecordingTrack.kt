@@ -9,9 +9,6 @@ const val MAX_FIX_ACCURACY_M = 20f
 /** Steps shorter than this (or than half the fix accuracy) are GPS jitter while standing still. */
 internal const val MIN_STEP_M = 3.0
 
-/** A gap without usable fixes longer than this starts a new segment, so the gap adds no distance. */
-internal const val SIGNAL_GAP_MS = 60_000L
-
 /** This many consecutive too-fast fixes mean the position really changed: start a new segment there. */
 internal const val MAX_CONSECUTIVE_JUMPS = 5
 
@@ -56,7 +53,8 @@ class RecordingTrack(private val maxSpeedMps: Double, restored: List<TrackPoint>
         val previousFix = lastFixTime
         if (previousFix != null && fix.time <= previousFix) return null
         lastFixTime = fix.time
-        if (previousFix != null && fix.time - previousFix > SIGNAL_GAP_MS) newSegmentPending = true
+        // A signal gap stays in the segment: its straight line is never longer than the real path, and the
+        // speed cap below still turns an implausible jump (a car, a train) into a new segment.
 
         val last = lastPoint ?: return accept(fix, segment = 0)
         if (newSegmentPending) return accept(fix, segment = last.segment + 1)

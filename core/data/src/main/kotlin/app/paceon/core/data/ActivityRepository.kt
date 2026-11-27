@@ -37,6 +37,8 @@ import javax.inject.Singleton
 /** Largest activity file accepted for import; the file is held in memory while parsing. */
 private const val MAX_IMPORT_BYTES = 50L * 1024 * 1024
 
+internal const val ALREADY_IMPORTED = "This activity is already in Paceon"
+
 // Server limits (docs/API.md): a longer text is rejected there and the activity would never sync.
 const val MAX_TITLE_LENGTH = 1000
 const val MAX_DESCRIPTION_LENGTH = 50_000
@@ -106,7 +108,8 @@ class ActivityRepository @Inject constructor(
     /**
      * Imports a GPX, TCX or FIT file as a private activity and returns its id. Statistics are
      * computed from the track; the file is kept unchanged next to the database.
-     * @throws TrackFileException when the file is not a valid activity file
+     * @throws TrackFileException when the file is not a valid activity file, or its track is already here
+     *   (an activity with a track starting in the same second), which would count it twice
      * @throws IOException when the file cannot be read
      */
     suspend fun importFile(uri: Uri, fallbackTitle: String): String {
@@ -128,6 +131,9 @@ class ActivityRepository @Inject constructor(
         withContext(Dispatchers.IO) { originalFile.apply { parentFile?.mkdirs() }.writeBytes(bytes) }
         try {
             db.withTransaction {
+                // Second precision: FIT stores whole seconds, so a Paceon export imported back differs below that.
+                val firstSecondMs = Math.floorDiv(track.points.first().time, 1000L) * 1000
+                if (trackPointDao.findTrackStartingIn(firstSecondMs) != null) throw TrackFileException(ALREADY_IMPORTED)
                 activityDao.upsert(
                     ActivityEntity(
                         id = id,

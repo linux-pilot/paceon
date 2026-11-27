@@ -61,20 +61,27 @@ export const RAW_TRACK_SQL = `
  * A non-owner's view of a track: drops points within $2 m (the owner's hideStartFinishM, 0 = off) of
  * the first and of the last point and points inside any privacy zone of owner $3; never selects
  * accuracy or speed. $1 = activity id.
+ * Every circle's centre is moved by its secret `privacy_azimuth`/`privacy_offset` (migration 1766…): a circle
+ * centred on the real spot would give it away, since the first visible points lie on its edge. The radius grows
+ * by the same shift, so the circle the user chose always lies inside the cut.
+ * The zone centres are MATERIALIZED: computed once per request, not once per track point.
  */
 export const FILTERED_TRACK_SQL = `
   WITH ends AS (
-    SELECT (SELECT geog FROM track_points WHERE activity_id = $1 ORDER BY seq LIMIT 1) AS first,
-           (SELECT geog FROM track_points WHERE activity_id = $1 ORDER BY seq DESC LIMIT 1) AS last
+    SELECT ST_Project((SELECT geog FROM track_points WHERE activity_id = $1 ORDER BY seq LIMIT 1), u.privacy_offset * $2::int, u.privacy_azimuth) AS first,
+           ST_Project((SELECT geog FROM track_points WHERE activity_id = $1 ORDER BY seq DESC LIMIT 1), u.privacy_offset * $2::int, u.privacy_azimuth) AS last,
+           $2::int * (1 + u.privacy_offset) AS radius
+    FROM users u WHERE u.id = $3
+  ), zones AS MATERIALIZED (
+    SELECT ST_Project(ST_SetSRID(ST_MakePoint(z.lon, z.lat), 4326)::geography, z.privacy_offset * z.radius_m, z.privacy_azimuth) AS centre,
+           z.radius_m * (1 + z.privacy_offset) AS radius
+    FROM privacy_zones z WHERE z.user_id = $3
   )
   SELECT p.time, ST_Y(p.geog::geometry) AS lat, ST_X(p.geog::geometry) AS lon, p.alt, p.segment
   FROM track_points p CROSS JOIN ends e
   WHERE p.activity_id = $1
-    AND ($2::int = 0 OR NOT (ST_DWithin(p.geog, e.first, $2::int) OR ST_DWithin(p.geog, e.last, $2::int)))
-    AND NOT EXISTS (
-      SELECT 1 FROM privacy_zones z
-      WHERE z.user_id = $3 AND ST_DWithin(p.geog, ST_SetSRID(ST_MakePoint(z.lon, z.lat), 4326)::geography, z.radius_m)
-    )
+    AND ($2::int = 0 OR NOT (ST_DWithin(p.geog, e.first, e.radius) OR ST_DWithin(p.geog, e.last, e.radius)))
+    AND NOT EXISTS (SELECT 1 FROM zones z WHERE ST_DWithin(p.geog, z.centre, z.radius))
   ORDER BY p.seq`;
 
 /** Accuracy and speed only ever reach the owner. */

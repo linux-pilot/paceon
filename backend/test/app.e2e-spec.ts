@@ -9,6 +9,7 @@ import { ThrottlerGuard } from '@nestjs/throttler';
 import AdmZip from 'adm-zip';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
+import { ActivitiesService } from '../src/activities/activities.service.js';
 import { AppModule } from '../src/app.module.js';
 import { Mail, MailService } from '../src/mail.service.js';
 import { configureApp } from '../src/setup.js';
@@ -218,9 +219,19 @@ describe('privacy', () => {
   beforeAll(async () => {
     owner = await signUp();
     other = await signUp();
-    // Around point 15: points 14, 15 and 16 lie within 150 m.
     await api().post('/api/v1/me/privacy-zones').set(bearer(owner.token)).send({ lat: 52.015, lon: 13, radiusM: 150 }).expect(201);
     for (const a of [publicRun, privateRun, followersRun]) await put(owner, { activity: a, points: line() }).expect(200);
+  });
+
+  it('gives every new user and zone a secret offset of a quarter to half the radius', async () => {
+    const ds = app.get(DataSource);
+    for (const table of ['users', 'privacy_zones']) {
+      const [row] = await ds.query(`SELECT privacy_offset, privacy_azimuth FROM ${table} WHERE ${table === 'users' ? 'id' : 'user_id'} = $1`, [owner.id]);
+      expect(row.privacy_offset).toBeGreaterThanOrEqual(0.25);
+      expect(row.privacy_offset).toBeLessThanOrEqual(0.5);
+      expect(row.privacy_azimuth).toBeGreaterThanOrEqual(0);
+      expect(row.privacy_azimuth).toBeLessThan(2 * Math.PI);
+    }
   });
 
   it('hides PRIVATE and FOLLOWERS activities from others', async () => {
@@ -243,15 +254,22 @@ describe('privacy', () => {
     expect(raw).toHaveLength(30);
     expect(raw[0]).toMatchObject({ hAccuracy: 4, vAccuracy: 6, speed: 3.5, lat: 52 });
 
+    // Pin the secret offsets: start/finish circles 100 m south of the first/last point, the zone 60 m north.
+    const ds = app.get(DataSource);
+    await ds.query('UPDATE users SET privacy_azimuth = pi(), privacy_offset = 0.5 WHERE id = $1', [owner.id]);
+    await ds.query('UPDATE privacy_zones SET privacy_azimuth = 0, privacy_offset = 0.4 WHERE user_id = $1', [owner.id]);
     const filtered = (await api().get(`/api/v1/activities/${publicRun.id}/track`).set(bearer(other.token)).expect(200)).body;
-    // hideStartFinishM defaults to 200 m: points 0, 1 and 28, 29 go; the zone removes 14–16.
-    const kept = [...Array(30).keys()].filter((i) => ![0, 1, 28, 29, 14, 15, 16].includes(i));
+    // hideStartFinishM defaults to 200 m; shifted 100 m south, the cut grows to 300 m. At the start it takes 0 and
+    // 1 (211 m away; 111 m from the real start, so it must stay hidden) but not 2 (322 m); at the end 26–29.
+    // The zone (150 m around point 15), centred 60 m north and grown to 210 m, takes 14–17.
+    // Unshifted it would be 0, 1, 28, 29, 14–16: every one of those stays hidden.
+    const kept = [...Array(30).keys()].filter((i) => ![0, 1, 26, 27, 28, 29, 14, 15, 16, 17].includes(i));
     expect(filtered.map((p: { lat: number }) => Math.round((p.lat - 52) * 1000))).toEqual(kept);
     for (const p of filtered) expect(Object.keys(p).sort()).toEqual(['alt', 'lat', 'lon', 'segment', 'time']);
 
     await api().patch('/api/v1/me').set(bearer(owner.token)).send({ hideStartFinishM: 0 }).expect(200);
     const zoneOnly = (await api().get(`/api/v1/activities/${publicRun.id}/track`).set(bearer(other.token)).expect(200)).body;
-    expect(zoneOnly).toHaveLength(27);
+    expect(zoneOnly).toHaveLength(26);
   });
 
   it('serves profile photos and restricts private profiles', async () => {
@@ -415,6 +433,30 @@ describe('account', () => {
     expect(activities.map((a: { id: string }) => a.id).sort()).toEqual([run.id, gym.id].sort());
     expect(activities.find((a: { id: string }) => a.id === gym.id).gymSets).toEqual([{ setIndex: 0, exercise: 'Row', reps: 10, weightKg: null }]);
     expect(zip.readAsText(`gpx/${run.id}.gpx`).match(/<trkpt /g)).toHaveLength(30);
+  });
+
+  it('fails the download instead of ending a truncated zip cleanly when the export breaks midway', async () => {
+    const user = await signUp();
+    await put(user, { activity: activity(), points: line() }).expect(200);
+    const rawTrack = jest.spyOn(app.get(ActivitiesService), 'rawTrack').mockRejectedValueOnce(new Error('database went away'));
+    try {
+      const outcome = await new Promise<{ status?: number; complete: boolean }>((resolve) => {
+        api()
+          .get('/api/v1/me/export')
+          .set(bearer(user.token))
+          .buffer(true)
+          .parse((r, done) => {
+            r.on('data', () => undefined);
+            r.on('error', () => undefined);
+            r.on('close', () => done(null, (r as unknown as { complete: boolean }).complete));
+          })
+          .end((err, res) => resolve({ status: res?.status, complete: !err && res?.body === true }));
+      });
+      expect(rawTrack).toHaveBeenCalled();
+      expect(outcome.status === 200 && outcome.complete).toBe(false);
+    } finally {
+      rawTrack.mockRestore();
+    }
   });
 
   it('deletes the account and all its data', async () => {

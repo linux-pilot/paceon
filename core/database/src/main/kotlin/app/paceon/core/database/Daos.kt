@@ -63,6 +63,18 @@ interface TrackPointDao {
 
     @Query("SELECT * FROM track_point WHERE activity_id = :activityId ORDER BY seq")
     suspend fun getForActivity(activityId: String): List<TrackPointEntity>
+
+    /**
+     * An activity whose first track point lies in the second starting at [secondMs]: the same track again.
+     * A recorded activity starts when Start was tapped, so its first fix may come later; an hour covers that
+     * and lets the start_time index narrow the candidates.
+     */
+    @Query(
+        """SELECT a.id FROM activity a JOIN track_point p ON p.activity_id = a.id AND p.seq = 0
+           WHERE a.start_time BETWEEN :secondMs - 3600000 AND :secondMs + 999 AND p.time BETWEEN :secondMs AND :secondMs + 999
+           LIMIT 1""",
+    )
+    suspend fun findTrackStartingIn(secondMs: Long): String?
 }
 
 @Dao

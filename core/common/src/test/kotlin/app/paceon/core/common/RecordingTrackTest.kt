@@ -82,14 +82,21 @@ class RecordingTrackTest {
     }
 
     @Test
-    fun signalGapAndPause_startNewSegments() {
+    fun signalGap_countsStraightLine_pauseStartsNewSegment() {
         val track = runTrack()
-        track.add(fix(0, 0.0))
-        track.add(fix(1, 4.0))
-        assertEquals(1, track.add(fix(1 + 61, 200.0))!!.segment)
+        val accepted = listOfNotNull(
+            track.add(fix(0, 0.0)),
+            track.add(fix(1, 4.0)),
+            // 90 s without a fix (a tunnel), 270 m further at a plausible 3 m/s: the straight line counts.
+            track.add(fix(91, 274.0)),
+        )
+        assertEquals(listOf(0, 0, 0), accepted.map { it.segment })
+        assertEquals(274.0, track.distanceM, 0.01)
+        assertEquals(91_000, track.movingTimeMs)
+        assertEquals(computeStats(accepted).distanceM, track.distanceM, 1e-9)
         track.startNewSegment()
-        assertEquals(2, track.add(fix(70, 400.0))!!.segment)
-        assertEquals(4.0, track.distanceM, 0.01)
+        assertEquals(1, track.add(fix(100, 500.0))!!.segment)
+        assertEquals(274.0, track.distanceM, 0.01)
     }
 
     @Test

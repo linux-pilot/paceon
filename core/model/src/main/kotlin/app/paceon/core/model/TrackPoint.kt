@@ -2,7 +2,7 @@ package app.paceon.core.model
 
 /**
  * One GPS fix. [time] is epoch millis UTC, [alt] meters above the WGS84 ellipsoid, accuracies in
- * meters, [speed] in m/s. [segment] changes on pause or signal loss so gaps never count as distance.
+ * meters, [speed] in m/s. [segment] changes on pause, process death or a GPS jump, so those gaps never count as distance.
  */
 data class TrackPoint(
     val time: Long,

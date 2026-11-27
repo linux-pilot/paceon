@@ -44,7 +44,7 @@ data class TrackStats(
 
 /**
  * Statistics of a track whose points are in time order. Distance, moving time, max speed and
- * elevation are summed per segment, so pauses and signal gaps contribute only to elapsed time.
+ * elevation are summed per segment, so pauses and jumps between segments contribute only to elapsed time.
  */
 fun computeStats(points: List<TrackPoint>): TrackStats {
     if (points.isEmpty()) return TrackStats(0.0, 0, 0, null, null, null)

@@ -6,8 +6,8 @@ import androidx.room.ForeignKey
 import app.paceon.core.model.TrackPoint
 
 /**
- * One accepted GPS fix. [segment] changes on pause/resume or signal loss, so the gap between
- * segments never counts as distance.
+ * One accepted GPS fix. [segment] changes on pause/resume, process death or a GPS jump, so the gap
+ * between segments never counts as distance.
  */
 @Entity(
     tableName = "track_point",

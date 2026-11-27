@@ -66,8 +66,9 @@ Key decisions:
 - **SI units internally** (meters, seconds, m/s); conversion only in the UI.
 - **Times** stored as epoch millis UTC plus the activity's zone id.
 - **Activity ids are device-generated UUIDs**, so future sync can deduplicate by id.
-- **GPS track points belong to segments**; a pause or signal loss starts a new segment, so gaps
-  never count as distance.
+- **GPS track points belong to segments**; a pause, process death or a persistent GPS jump starts a new
+  segment, so those gaps never count as distance. A signal gap stays in its segment: its straight line
+  never exceeds the real path, and the speed cap still splits implausible jumps.
 - **No Google Play Services dependency**: location uses the platform `LocationManager` (GPS
   provider); maps use MapLibre with a configurable style URL.
 - **No cloud backup** of app data (`allowBackup=false`): GPS tracks are personal data.
@@ -90,6 +91,8 @@ Key decisions:
   future), size (50 MB) and point count. XML formats reject DOCTYPEs (XXE / entity-expansion
   protection); FIT is decoded by Paceon's own reader (no Garmin SDK) with CRC check and bounds on
   every read. Imported activities are private by default; units are metric only for now.
+  A file whose track starts in the same second as a track already on the device (the same file again,
+  or a Paceon export) is refused, so it never counts twice.
   FIT stores whole seconds and no title, so a FIT export drops both the milliseconds and the name.
 - **Training calendar**: planned workouts are stored for a local calendar day (`planned_workout`,
   Room v5) and count as done when an activity of the same type starts that day, so nothing is

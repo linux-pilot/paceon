@@ -14,6 +14,7 @@ import { entities } from './entities.js';
 import { MailService } from './mail.service.js';
 import { Init1764000000000 } from './migrations/1764000000000-init.js';
 import { Social1765000000000 } from './migrations/1765000000000-social.js';
+import { PrivacyOffset1766000000000 } from './migrations/1766000000000-privacy-offset.js';
 import { FeedService } from './social/feed.service.js';
 import { FeedController, SocialController } from './social/social.controller.js';
 import { SocialService } from './social/social.service.js';
@@ -25,7 +26,7 @@ import { SocialService } from './social/social.service.js';
         type: 'postgres',
         url: config().databaseUrl,
         entities,
-        migrations: [Init1764000000000, Social1765000000000],
+        migrations: [Init1764000000000, Social1765000000000, PrivacyOffset1766000000000],
         migrationsRun: true,
         synchronize: false,
       }),

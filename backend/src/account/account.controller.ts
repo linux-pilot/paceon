@@ -51,7 +51,14 @@ export class MeController {
   @ApiProduces('application/zip')
   async export(@UserId() userId: string, @Res() res: Response): Promise<void> {
     res.set({ 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="paceon-export.zip"', 'Cache-Control': 'no-store' });
-    await this.account.export(userId, res);
+    try {
+      await this.account.export(userId, res);
+    } catch (e) {
+      // Part of the zip is already out: Nest would end the response cleanly and the client would keep a truncated
+      // zip that looks complete. Break the connection instead so the download fails.
+      if (res.headersSent) res.destroy();
+      throw e;
+    }
   }
 
   @Get('privacy-zones')

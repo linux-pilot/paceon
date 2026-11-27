@@ -5,6 +5,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (audit 7)
+- Privacy: the circles cut out of tracks shown to others (hidden start/finish, privacy zones) are no longer
+  centred on the real spot, whose position the first visible points of two runs revealed. Each user and
+  zone gets a secret random shift of a quarter to half the radius (backend migration `1766000000000`), and
+  the cut grows by the same amount, so nothing inside the radius the user chose is ever shown. The zone
+  centres are computed once per request instead of once per track point.
+- Data export: an error midway through the zip now breaks the download. Before, the server ended it
+  normally and the app saved a truncated zip as if the export had succeeded.
+- Import: a file whose track starts in the same second as one already on the device (the same file twice,
+  or a Paceon export imported back) is refused instead of doubling totals and appearing twice in feeds.
+- GPS recording: a signal gap over 60 s (tunnel, underpass, forest) no longer drops the distance and moving
+  time between its two fixes; the straight line counts, as it already did for imported files.
+- GPS recording: all track points use the phone clock (from the fix's elapsed-realtime stamp). GPS fixes
+  carried satellite time, so with a phone clock minutes off, GPS fixes after a network fix were discarded
+  as out of order, and recovery after process death lost recording time.
+
 ### Fixed (audit 6)
 - Opening a gym workout with a weighted set from the feed no longer crashes: two modules shared the
   string name `gym_set_weighted` with different arguments. One gym set row (design system) replaces both copies.

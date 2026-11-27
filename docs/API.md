@@ -46,7 +46,7 @@ a request inside that window answers the same but sends nothing, and the previou
 | PUT | `/api/v1/me/photo` | raw `image/jpeg`, ≤ 1 MB | 204 |
 | DELETE | `/api/v1/me/photo` | — | 204 |
 | DELETE | `/api/v1/me` | `{password}` | 204; deletes the account and all its data; 401 `INVALID_CREDENTIALS` |
-| GET | `/api/v1/me/export` | — | `application/zip`: `account.json` (Me + privacy zones), `activities.json` (all activities with gym sets), `photo.jpg` (when set), `gpx/<activityId>.gpx` (raw tracks) |
+| GET | `/api/v1/me/export` | — | `application/zip`: `account.json` (Me + privacy zones), `activities.json` (all activities with gym sets), `photo.jpg` (when set), `gpx/<activityId>.gpx` (raw tracks). Streamed: an error midway breaks the connection, so a download that ends normally is complete |
 | GET | `/api/v1/me/privacy-zones` | — | `[PrivacyZone]` |
 | POST | `/api/v1/me/privacy-zones` | `{lat, lon, radiusM (100–2000)}` | `PrivacyZone` (at most 10 per user) |
 | DELETE | `/api/v1/me/privacy-zones/{id}` | — | 204 |
@@ -70,7 +70,9 @@ a request inside that window answers the same but sends nothing, and the previou
 - Tracks for non-owners are filtered before they leave the API: points within the owner's
   `hideStartFinishM` of the first and of the last point are removed, points inside any of the
   owner's privacy zones are removed (PostGIS `ST_DWithin`), and accuracy/speed fields are dropped.
-  Owners always get their raw track.
+  Each of these circles is centred off the real spot by a secret per-user (per-zone) random shift of a
+  quarter to half its radius, so the cut edge does not reveal the spot, and grows by that shift, so the
+  circle the user chose is always fully removed. Owners always get their raw track.
 
 ## Activities and synchronization
 

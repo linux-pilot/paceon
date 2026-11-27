@@ -69,13 +69,14 @@ open class LocationSource @Inject constructor(@param:ApplicationContext private 
     open fun updates(intervalMs: Long): Flow<LocationEvent> = callbackFlow {
         if (!hasPrecisePermission()) throw SecurityException("Precise location permission is missing")
         var lastGpsFixAt: Long? = null // elapsedRealtime; listeners and the stale check all run on the main thread
+        val epochOffsetMs = System.currentTimeMillis() - SystemClock.elapsedRealtime()
         val executor = ContextCompat.getMainExecutor(context)
         // De-Googled devices may have no network provider; requesting it would throw.
         val hasNetwork = LocationManager.NETWORK_PROVIDER in manager.allProviders
         fun gpsFresh() = lastGpsFixAt?.let { SystemClock.elapsedRealtime() - it <= GPS_STALE_MS } == true
         val networkListener = LocationListenerCompat { location ->
             // A network fix may still arrive just after GPS came back.
-            if (!gpsFresh()) location.toTrackPointOrNull()?.let { trySend(LocationEvent.Fix(it, fromGps = false)) }
+            if (!gpsFresh()) location.toTrackPointOrNull(epochOffsetMs)?.let { trySend(LocationEvent.Fix(it, fromGps = false)) }
         }
         var networkOn = false
         fun setNetwork(on: Boolean) {
@@ -97,7 +98,7 @@ open class LocationSource @Inject constructor(@param:ApplicationContext private 
         }
         val gpsListener = object : LocationListenerCompat {
             override fun onLocationChanged(location: Location) {
-                val point = location.toTrackPointOrNull() ?: return
+                val point = location.toTrackPointOrNull(epochOffsetMs) ?: return
                 lastGpsFixAt = SystemClock.elapsedRealtime()
                 setNetwork(false)
                 trySend(LocationEvent.Fix(point))
@@ -136,11 +137,16 @@ open class LocationSource @Inject constructor(@param:ApplicationContext private 
     }
 }
 
-private fun Location.toTrackPointOrNull(): TrackPoint? {
+/**
+ * [epochOffsetMs] (phone clock minus elapsed realtime, taken once per [LocationSource.updates]) dates the fix by
+ * its elapsed-realtime stamp. `Location.time` would mix clocks: GPS fixes carry satellite time, network fixes and
+ * the activity's start/resume times the phone clock, which may be minutes apart.
+ */
+internal fun Location.toTrackPointOrNull(epochOffsetMs: Long): TrackPoint? {
     val ageMs = (SystemClock.elapsedRealtimeNanos() - elapsedRealtimeNanos) / 1_000_000
     if (ageMs !in -1_000..MAX_FIX_AGE_MS) return null
     return TrackPoint(
-        time = time,
+        time = epochOffsetMs + elapsedRealtimeNanos / 1_000_000,
         lat = latitude,
         lon = longitude,
         alt = if (hasAltitude()) altitude else null,

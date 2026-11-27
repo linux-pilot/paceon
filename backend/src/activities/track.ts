@@ -6,6 +6,8 @@ const POINT_KEYS: Record<string, true> = { time: true, lat: true, lon: true, alt
 const REALS = ['hAccuracy', 'vAccuracy', 'speed'] as const;
 const MAX_REAL = 3.4e38;
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+/** XML 1.0 text: control characters other than tab and line breaks are illegal even when escaped (as Android's escapeXml). */
+const xmlText = (s: string) => escapeHtml(s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ''));
 
 /** Validates an uploaded track like an import; returns the first problem or null. */
 export function checkTrack(points: unknown[]): string | null {
@@ -34,8 +36,8 @@ export function toGpx(activity: ActivityDto, points: TrackPointDto[]): string {
   const out = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<gpx version="1.1" creator="Paceon" xmlns="http://www.topografix.com/GPX/1/1">',
-    `<metadata><name>${escapeHtml(activity.title)}</name><time>${new Date(activity.startTime).toISOString()}</time></metadata>`,
-    `<trk><name>${escapeHtml(activity.title)}</name><type>${activity.type}</type>`,
+    `<metadata><name>${xmlText(activity.title)}</name><time>${new Date(activity.startTime).toISOString()}</time></metadata>`,
+    `<trk><name>${xmlText(activity.title)}</name><type>${activity.type}</type>`,
   ];
   let segment: number | null = null;
   for (const p of points) {

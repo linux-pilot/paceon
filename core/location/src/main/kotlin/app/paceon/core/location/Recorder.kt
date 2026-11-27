@@ -225,7 +225,8 @@ class Recorder @Inject constructor(
                 db.withTransaction {
                     db.activityDao().upsert(
                         activity.copy(
-                            distanceM = stats.distanceM.takeIf { points.isNotEmpty() },
+                            // A single stored fix (never moved) measured no distance: null, like a manual 0.
+                            distanceM = stats.distanceM.takeIf { it > 0 },
                             // Without a track there is no movement to measure: use the recording time.
                             movingTimeS = if (points.size >= 2) stats.movingTimeS else a.activeMsAt(now) / 1000,
                             // Ends at the last fix, like imported tracks: time after it (a late tap on

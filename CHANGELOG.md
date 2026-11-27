@@ -5,6 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed (audit 9)
+- Statistics: a recording that never moved (one GPS point, e.g. a treadmill run recorded as Run) is saved without
+  a distance instead of 0 km, and a distance of 0 no longer counts in average pace and speed. Before, its whole
+  time was added to the pace base with no distance, so Home and Analytics showed a slower average pace.
+- TCX import: a new lap no longer starts a new segment. Watches write one `Track` per lap, so a run with 1 km
+  auto-laps lost the step between laps (distance, moving time and climb) and differed from the same run as FIT.
+  A second `Track` within one lap (a pause, as in Paceon's own export) still starts a new segment.
+- Backend data export: control characters XML forbids are removed from activity titles in the GPX files, as the
+  Android export already did; such a title made the GPX unreadable for every importer, Paceon's included.
+- Test for the account-switch guard: signing in as another account resets the sync state once, signing in again
+  as the same account does not, and the previous account is remembered across a restart.
+
 ### Fixed (audit 8)
 - GPS recording: elapsed time ends at the last GPS fix even when Finish is tapped late without pausing.
   The earlier fix only covered process death; a late tap while still recording still counted the wait.

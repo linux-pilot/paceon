@@ -37,4 +37,12 @@ describe('toGpx', () => {
     expect(gpx.match(/<trkseg>/g)).toHaveLength(2);
     expect(gpx).toContain('<trkpt lat="52.5" lon="13.4"><ele>10</ele><time>1970-01-01T00:00:00.000Z</time></trkpt>');
   });
+
+  it('drops control characters XML forbids, so the file stays readable', () => {
+    const activity = {
+      id: 'a', type: ActivityType.RUN, title: 'Run\u0001\u000B\tlap', description: '', startTime: 0, zoneId: 'UTC',
+      movingTimeS: 0, elapsedTimeS: 0, visibility: Visibility.PRIVATE, source: ActivitySource.RECORDED, updatedAt: 0,
+    };
+    expect(toGpx(activity, [point(0)])).toContain('<name>Run\tlap</name>');
+  });
 });

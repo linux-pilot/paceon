@@ -46,7 +46,8 @@ data class Totals(
 }
 
 fun List<ActivityEntity>.totals(): Totals = fold(Totals()) { t, a ->
-    val distance = a.distanceM?.takeIf { Metric.DISTANCE in a.type.metrics }
+    // 0 m is no measurement (e.g. a recording that never moved): its time must not dilute average pace.
+    val distance = a.distanceM?.takeIf { it > 0 && Metric.DISTANCE in a.type.metrics }
     t.copy(
         count = t.count + 1,
         distanceM = t.distanceM + (distance ?: 0.0),

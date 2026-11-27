@@ -12,7 +12,7 @@ import java.time.Instant
 
 /**
  * Parses a Garmin TrainingCenterDatabase v2 file. Only the first `Activity` is read: Paceon
- * imports one activity per file. Each `Track` becomes one segment; `Trackpoint`s without a
+ * imports one activity per file. Laps are continuous; a second `Track` within one lap starts a new segment. `Trackpoint`s without a
  * `Position` (indoor or heart-rate-only samples) are skipped. Points are validated by [TrackBuilder].
  */
 internal fun parseTcx(input: InputStream, nowMs: Long = System.currentTimeMillis()): ParsedTrack {
@@ -32,6 +32,7 @@ private class TcxHandler(nowMs: Long) : DefaultHandler() {
     private val text = StringBuilder()
     private var activityCount = 0
     private var segment = -1
+    private var tracksInLap = 0
     private var lat: Double? = null
     private var lon: Double? = null
     private var time: Long? = null
@@ -56,7 +57,10 @@ private class TcxHandler(nowMs: Long) : DefaultHandler() {
         }
         if (activityCount != 1) return
         when {
-            localName == "Track" && parent == "Lap" -> segment++
+            localName == "Lap" && parent == "Activity" -> tracksInLap = 0
+            // Watches write one Track per lap: a new lap continues the segment, so no step between laps is lost.
+            // A further Track in the same lap is a pause (as in Paceon's own export): a new segment.
+            localName == "Track" && parent == "Lap" -> if (tracksInLap++ > 0 || segment < 0) segment++
             localName == "Trackpoint" && parent == "Track" -> {
                 lat = null
                 lon = null

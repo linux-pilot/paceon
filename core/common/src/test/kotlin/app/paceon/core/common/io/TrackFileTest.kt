@@ -57,6 +57,24 @@ class TrackFileTest {
     }
 
     @Test
+    fun tcx_watchLapsWithOneTrackEach_stayOneSegment() {
+        fun lap(minute: Int, lat: String) = """
+           <Lap StartTime="2026-05-03T06:0$minute:00Z"><Track>
+            <Trackpoint><Time>2026-05-03T06:0$minute:00Z</Time><Position><LatitudeDegrees>$lat</LatitudeDegrees><LongitudeDegrees>13.0</LongitudeDegrees></Position></Trackpoint>
+           </Track></Lap>"""
+        val tcx = """<?xml version="1.0" encoding="UTF-8"?>
+            <TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2">
+             <Activities><Activity Sport="Running"><Id>2026-05-03T06:00:00Z</Id>
+             ${lap(0, "52.0")}${lap(1, "52.002")}${lap(2, "52.004")}
+             </Activity></Activities>
+            </TrainingCenterDatabase>"""
+
+        val track = parseTcx(tcx.byteInputStream())
+
+        assertEquals("auto-laps are not pauses", listOf(0, 0, 0), track.points.map { it.segment })
+    }
+
+    @Test
     fun tcx_exportThenImport_preservesPoints() {
         val out = StringWriter()
         val points = fixture.map { it.copy(speed = null) } // TCX speed lives in extensions Paceon does not write

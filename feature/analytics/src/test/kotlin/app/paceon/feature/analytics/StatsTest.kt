@@ -1,5 +1,6 @@
 package app.paceon.feature.analytics
 
+import app.paceon.core.data.totals
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.BestEffortEntity
 import app.paceon.core.model.ActivitySource
@@ -51,6 +52,18 @@ class StatsTest {
         assertEquals("gym time counts, but not in the pace base", 5_100L, current.movingTimeS)
         assertEquals(5_000.0 / 1_500, current.averageSpeedMps!!, 1e-9)
         assertNull(buckets[1].totals.averageSpeedMps)
+    }
+
+    @Test
+    fun zeroDistance_countsAsActivity_butNotInPaceBase() {
+        val totals = listOf(
+            activity("run", "2026-11-23T08:00Z[UTC]"),
+            activity("never moved", "2026-11-24T08:00Z[UTC]", distanceM = 0.0, movingTimeS = 2_400),
+        ).totals()
+
+        assertEquals(2, totals.count)
+        assertEquals(1_500L, totals.distanceTimeS)
+        assertEquals(5_000.0 / 1_500, totals.averageSpeedMps!!, 1e-9)
     }
 
     @Test

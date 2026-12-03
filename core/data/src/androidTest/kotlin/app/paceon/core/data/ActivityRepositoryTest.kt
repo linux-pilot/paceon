@@ -28,6 +28,7 @@ import java.util.UUID
 
 private class FakeSync : SyncManager {
     override val status = MutableStateFlow(SyncStatus())
+    override fun start() = Unit
     override fun requestSync() = Unit
     override suspend fun onLoggedOut() = Unit
     override suspend fun onAccountChanged() = Unit

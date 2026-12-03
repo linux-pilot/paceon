@@ -1,16 +1,18 @@
 package app.paceon.feature.analytics
 
+import app.paceon.core.common.BestEffort
+import app.paceon.core.common.weekStart
 import app.paceon.core.data.Totals
 import app.paceon.core.data.localDate
 import app.paceon.core.data.totals
-import app.paceon.core.data.weekStart
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.BestEffortEntity
 import app.paceon.core.model.ActivitySource
 import app.paceon.core.model.ActivityType
-import app.paceon.core.model.Metric
 import app.paceon.core.model.maxPlausibleSpeedMps
-import app.paceon.core.model.metrics
+import app.paceon.core.model.reliableDistanceM
+import app.paceon.core.model.reliableElevGainM
+import app.paceon.core.model.reliableMaxSpeedMps
 import java.time.LocalDate
 import java.time.temporal.WeekFields
 
@@ -37,13 +39,17 @@ internal fun List<ActivityEntity>.buckets(period: Period, today: LocalDate, coun
     return List(count) { i -> period.plus(first, i.toLong()).let { Bucket(it, byStart[it].orEmpty().totals()) } }
 }
 
-internal data class Effort(val distanceM: Int, val timeMs: Long, val activity: ActivityEntity)
+internal data class Effort(val distance: BestEffort, val timeMs: Long, val activity: ActivityEntity)
+
+/** An activity holding a record, with the record's value. */
+internal data class Record(val activity: ActivityEntity, val value: Double)
 
 internal data class Records(
     /** By distance. */
-    val longest: ActivityEntity?,
-    val mostElevation: ActivityEntity?,
-    val fastest: ActivityEntity?,
+    val longest: Record?,
+    val mostElevation: Record?,
+    /** By max speed. */
+    val fastest: Record?,
     /** Best effort per distance, shortest distance first. */
     val efforts: List<Effort>,
 ) {
@@ -56,24 +62,21 @@ internal data class Records(
  */
 internal fun records(activities: List<ActivityEntity>, efforts: List<BestEffortEntity>, type: ActivityType): Records {
     val tracked = activities.filter { it.type == type && it.source != ActivitySource.MANUAL }
-    val metrics = type.metrics
     val cap = type.maxPlausibleSpeedMps
     val byId = tracked.associateBy { it.id }
+    fun best(value: (ActivityEntity) -> Double?) =
+        tracked.mapNotNull { a -> value(a)?.let { Record(a, it) } }.maxByOrNull { it.value }
     return Records(
-        longest = tracked.filter { it.distanceM != null }.maxByOrNull { it.distanceM!! }
-            .takeIf { Metric.DISTANCE in metrics },
-        mostElevation = tracked.filter { (it.elevGainM ?: 0.0) > 0 }.maxByOrNull { it.elevGainM!! }
-            .takeIf { Metric.ELEVATION in metrics },
-        fastest = tracked.filter { it.maxSpeedMps != null && it.maxSpeedMps!! <= cap }.maxByOrNull { it.maxSpeedMps!! }
-            .takeIf { Metric.MAX_SPEED in metrics },
-        efforts = if (Metric.DISTANCE !in metrics) {
-            emptyList()
-        } else {
-            efforts.mapNotNull { e -> byId[e.activityId]?.let { Effort(e.distanceM, e.timeMs, it) } }
-                .filter { it.timeMs > 0 && it.distanceM * 1000.0 / it.timeMs <= cap }
-                .groupBy { it.distanceM }
-                .map { (_, candidates) -> candidates.minBy { it.timeMs } }
-                .sortedBy { it.distanceM }
-        },
+        longest = best { it.reliableDistanceM },
+        mostElevation = best { a -> a.reliableElevGainM?.takeIf { it > 0 } },
+        fastest = best { a -> a.reliableMaxSpeedMps?.takeIf { it <= cap } },
+        efforts = efforts.mapNotNull { e ->
+            val distance = BestEffort.ofDistance(e.distanceM) ?: return@mapNotNull null
+            byId[e.activityId]?.let { Effort(distance, e.timeMs, it) }
+        }
+            .filter { it.timeMs > 0 && it.distance.distanceM * 1000.0 / it.timeMs <= cap }
+            .groupBy { it.distance }
+            .map { (_, candidates) -> candidates.minBy { it.timeMs } }
+            .sortedBy { it.distance },
     )
 }

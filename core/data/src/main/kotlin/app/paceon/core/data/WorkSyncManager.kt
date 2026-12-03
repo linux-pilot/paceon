@@ -60,7 +60,7 @@ internal class WorkSyncManager @Inject constructor(
         outcome.copy(running = (now + periodic).any { it.state == WorkInfo.State.RUNNING })
     }.stateIn(scope, SharingStarted.Eagerly, SyncStatus())
 
-    init {
+    override fun start() {
         scope.launch {
             sessions.session.map { it != null }.distinctUntilChanged().collect { signedIn ->
                 if (!signedIn) return@collect

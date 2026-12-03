@@ -7,9 +7,9 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.room.withTransaction
-import app.paceon.core.common.MAX_FIX_ACCURACY_M
 import app.paceon.core.common.RecordingTrack
 import app.paceon.core.common.computeStats
+import app.paceon.core.common.isAccurate
 import app.paceon.core.data.SettingsRepository
 import app.paceon.core.data.SyncManager
 import app.paceon.core.data.bestEffortRows
@@ -21,10 +21,10 @@ import app.paceon.core.database.toEntity
 import app.paceon.core.database.toModel
 import app.paceon.core.model.ActivitySource
 import app.paceon.core.model.ActivityType
+import app.paceon.core.model.GPS_RECORDING_INTERVALS_S
 import app.paceon.core.model.RecordingStatus
 import app.paceon.core.model.TrackPoint
 import app.paceon.core.model.maxPlausibleSpeedMps
-import app.paceon.core.model.Visibility
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -57,10 +57,6 @@ private const val FLUSH_MS = 10_000L
 
 /** No fix at all for this long shows "searching for GPS"; inaccurate fixes keep showing their own status. */
 private const val SIGNAL_LOST_MS = 10_000L
-
-/** Default GPS interval: slower activities need fewer fixes for the same track quality. */
-private val ActivityType.defaultIntervalS: Int
-    get() = if (this == ActivityType.WALK || this == ActivityType.HIKE) 2 else 1
 
 /** NETWORK: GPS has no recent fix; the position comes from Wi-Fi/cell and is coarser. */
 enum class GpsStatus { SEARCHING, POOR, GOOD, NETWORK, DISABLED }
@@ -225,8 +221,7 @@ class Recorder @Inject constructor(
                 db.withTransaction {
                     db.activityDao().upsert(
                         activity.copy(
-                            // A single stored fix (never moved) measured no distance: null, like a manual 0.
-                            distanceM = stats.distanceM.takeIf { it > 0 },
+                            distanceM = stats.measuredDistanceM,
                             // Without a track there is no movement to measure: use the recording time.
                             movingTimeS = if (points.size >= 2) stats.movingTimeS else a.activeMsAt(now) / 1000,
                             // Ends at the last fix, like imported tracks: time after it (a late tap on
@@ -332,7 +327,7 @@ class Recorder @Inject constructor(
     }
 
     private suspend fun startLocation(type: ActivityType) {
-        val intervalS = settings.gpsIntervalS.first() ?: type.defaultIntervalS
+        val intervalS = settings.gpsIntervalS.first() ?: GPS_RECORDING_INTERVALS_S[type] ?: 1
         lastFixAt = SystemClock.elapsedRealtime()
         locationJob = scope.launch {
             launch { watchSignal() }
@@ -371,13 +366,12 @@ class Recorder @Inject constructor(
                 val currentTrack = track ?: return
                 val fix = event.point
                 lastFixAt = SystemClock.elapsedRealtime()
-                val usable = (fix.hAccuracy ?: Float.MAX_VALUE) <= MAX_FIX_ACCURACY_M
                 val point = currentTrack.add(fix)
                 if (point != null) buffer += point.toEntity(a.activityId, nextSeq++)
                 _state.value = a.copy(
                     distanceM = currentTrack.distanceM,
                     movingTimeS = currentTrack.movingTimeMs / 1000,
-                    currentSpeedMps = fix.speed.takeIf { usable },
+                    currentSpeedMps = fix.speed.takeIf { fix.isAccurate },
                     gps = event.status,
                     accuracyM = fix.hAccuracy,
                     position = point ?: a.position,

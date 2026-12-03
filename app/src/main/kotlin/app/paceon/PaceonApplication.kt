@@ -11,8 +11,12 @@ import javax.inject.Inject
 class PaceonApplication : Application(), Configuration.Provider {
     @Inject lateinit var workerFactory: HiltWorkerFactory
 
-    // Injected only to build it at startup: its constructor schedules periodic sync and the first sync once signed in.
     @Inject lateinit var syncManager: SyncManager
+
+    override fun onCreate() {
+        super.onCreate()
+        syncManager.start()
+    }
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()

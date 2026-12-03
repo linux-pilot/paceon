@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import { ActivitiesService } from '../activities/activities.service.js';
-import { activityVisibleSql } from '../activities/privacy.js';
-import { apiError, epochUsSql, keysetSql, nextCursor, notFound, usToMs } from '../common.js';
-import { CommentDto, CommentPage, FeedItem, FeedPage, NotificationType, UserSummaryPage } from '../dto.js';
-import { notify, SummaryRow, summarySql, toSummary, userPage } from './social.service.js';
+import { apiError, epochUsSql, keysetPage, notFound, usToMs } from '../common.js';
+import { NotificationType } from '../domain.js';
+import { activityVisibleSql, followsSql } from '../visibility.js';
+import { CommentDto, CommentPage, FeedItem, FeedPage, UserSummaryPage } from './social.dto.js';
+import { notify, SummaryRow, summarySql, toSummary, userPage } from './social.queries.js';
 
 interface ItemRow extends SummaryRow {
   id: string;
@@ -45,7 +46,7 @@ export class FeedService {
 
   /** The caller's own activities and those of users they follow, newest first. */
   feed(viewerId: string, cursor: string | undefined, limit: number): Promise<FeedPage> {
-    const where = `(a.user_id = $1 OR a.user_id IN (SELECT followee_id FROM follows WHERE follower_id = $1 AND status = 'ACCEPTED'))`;
+    const where = `(a.user_id = $1 OR ${followsSql('$1', 'a.user_id')})`;
     return this.page(where, [viewerId], cursor, limit);
   }
 
@@ -76,7 +77,7 @@ export class FeedService {
     await this.activities.visible(viewerId, activityId);
     await this.ds.transaction(async (m) => {
       await m.query('DELETE FROM kudos WHERE activity_id = $1 AND user_id = $2', [activityId, viewerId]);
-      await m.query(`DELETE FROM notifications WHERE type = 'KUDOS' AND activity_id = $1 AND actor_id = $2`, [activityId, viewerId]);
+      await m.query(`DELETE FROM notifications WHERE type = '${NotificationType.KUDOS}' AND activity_id = $1 AND actor_id = $2`, [activityId, viewerId]);
     });
   }
 
@@ -85,24 +86,20 @@ export class FeedService {
     return userPage(this.ds, viewerId, 'FROM kudos k JOIN users u ON u.id = k.user_id WHERE k.activity_id = $2', [activityId], 'k.created_at', 'k.user_id', cursor, limit);
   }
 
-  /** Oldest first. */
   async comments(viewerId: string, activityId: string, cursor: string | undefined, limit: number): Promise<CommentPage> {
     const { activity } = await this.activities.visible(viewerId, activityId);
-    const params: unknown[] = [viewerId, activityId];
-    const after = keysetSql(cursor, params, 'c.created_at', 'c.id', '>');
-    params.push(limit + 1);
-    const rows: CommentRow[] = await this.ds.query(
+    const page = await keysetPage<CommentRow>(
+      this.ds,
       `SELECT c.id, c.text, ${epochUsSql('c.created_at')} AS us, ${summarySql('u', '$1')}
        FROM comments c JOIN users u ON u.id = c.user_id
-       WHERE c.activity_id = $2 ${after}
-       ORDER BY c.created_at, c.id
-       LIMIT $${params.length}`,
-      params,
+       WHERE c.activity_id = $2`,
+      [viewerId, activityId],
+      { column: 'c.created_at', id: 'c.id', desc: false },
+      cursor,
+      limit,
+      (r) => [Number(r.us), r.id],
     );
-    return {
-      items: rows.slice(0, limit).map((r) => toComment(r, activityId, r.user_id === viewerId || activity.userId === viewerId)),
-      nextCursor: nextCursor(rows, limit, (r) => [Number(r.us), r.id]),
-    };
+    return { items: page.rows.map((r) => toComment(r, activityId, canDeleteComment(r.user_id, activity.userId, viewerId))), nextCursor: page.nextCursor };
   }
 
   async addComment(viewerId: string, activityId: string, text: string): Promise<CommentDto> {
@@ -115,29 +112,30 @@ export class FeedService {
         [viewerId, activityId, text],
       );
       await notify(m, activity.userId, NotificationType.COMMENT, viewerId, activityId, row.id);
-      return toComment(row, activityId, true);
+      return toComment(row, activityId, canDeleteComment(viewerId, activity.userId, viewerId));
     });
   }
 
   /** Its notification goes with it (ON DELETE CASCADE). */
   async deleteComment(viewerId: string, activityId: string, commentId: string): Promise<void> {
     const { activity } = await this.activities.visible(viewerId, activityId);
-    // TypeORM answers DELETE with [rows, affected].
-    const [, affected]: [unknown[], number] = await this.ds.query('DELETE FROM comments WHERE id = $1 AND activity_id = $2 AND (user_id = $3 OR $4)', [
-      commentId,
-      activityId,
-      viewerId,
-      activity.userId === viewerId,
-    ]);
-    if (!affected) throw notFound();
+    const [comment] = await this.ds.query('SELECT user_id FROM comments WHERE id = $1 AND activity_id = $2', [commentId, activityId]);
+    if (!comment || !canDeleteComment(comment.user_id, activity.userId, viewerId)) throw notFound();
+    await this.ds.query('DELETE FROM comments WHERE id = $1', [commentId]);
   }
 
   /** Newest `startTime` first; `where` may use `$1` = viewer and the given `params` after it. */
   private async page(where: string, params: unknown[], cursor: string | undefined, limit: number): Promise<FeedPage> {
-    const after = keysetSql(cursor, params, 'a.start_time', 'a.id', '<', false);
-    params.push(limit + 1);
-    const rows: ItemRow[] = await this.ds.query(`${itemSql(where)} ${after} ORDER BY a.start_time DESC, a.id DESC LIMIT $${params.length}`, params);
-    return { items: await this.items(rows.slice(0, limit)), nextCursor: nextCursor(rows, limit, (r) => [Number(r.start_time), r.id]) };
+    const page = await keysetPage<ItemRow>(
+      this.ds,
+      itemSql(where),
+      params,
+      { column: 'a.start_time', id: 'a.id', desc: true, bigint: true },
+      cursor,
+      limit,
+      (r) => [Number(r.start_time), r.id],
+    );
+    return { items: await this.items(page.rows), nextCursor: page.nextCursor };
   }
 
   private async items(rows: ItemRow[]): Promise<FeedItem[]> {
@@ -148,6 +146,9 @@ export class FeedService {
       .map((r) => ({ activity: dtos.get(r.id)!, owner: toSummary(r), hasTrack: r.has_track, kudosCount: r.kudos_count, commentCount: r.comment_count, kudoed: r.kudoed }));
   }
 }
+
+/** The author may delete a comment, and so may the owner of the activity it is on. */
+const canDeleteComment = (authorId: string, activityOwnerId: string, viewerId: string) => authorId === viewerId || activityOwnerId === viewerId;
 
 const toComment = (r: CommentRow, activityId: string, canDelete: boolean): CommentDto => ({
   id: r.id,

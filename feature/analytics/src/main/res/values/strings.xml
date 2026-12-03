@@ -14,14 +14,6 @@
     <string name="all_time">All time</string>
     <string name="averages">Averages</string>
 
-    <string name="stat_distance">Distance</string>
-    <string name="stat_time">Moving time</string>
-    <string name="stat_activities">Activities</string>
-    <string name="stat_elevation">Elevation gain</string>
-    <string name="stat_avg_pace">Avg pace</string>
-    <string name="stat_avg_speed">Avg speed</string>
-    <string name="no_value">–</string>
-
     <string name="period_week">Week</string>
     <string name="period_month">Month</string>
     <string name="period_year">Year</string>
@@ -29,14 +21,8 @@
     <string name="metric_time">Time</string>
     <string name="metric_elevation">Elevation</string>
     <string name="metric_count">Activities</string>
-    <string name="metric_pace">Pace</string>
-    <string name="metric_speed">Speed</string>
     <string name="week_of">Week of %1$s</string>
     <string name="chart_bar">%1$s: %2$s</string>
-    <plurals name="activity_count">
-        <item quantity="one">%d activity</item>
-        <item quantity="other">%d activities</item>
-    </plurals>
 
     <string name="personal_records">Personal records</string>
     <string name="records_empty">Record or import a GPS activity of this type to set records.</string>

@@ -68,7 +68,8 @@ Key decisions:
 - **Activity ids are device-generated UUIDs**, so future sync can deduplicate by id.
 - **GPS track points belong to segments**; a pause, process death or a persistent GPS jump starts a new
   segment, so those gaps never count as distance. A signal gap stays in its segment: its straight line
-  never exceeds the real path, and the speed cap still splits implausible jumps.
+  never exceeds the real path, and the speed cap still splits implausible jumps. Imported tracks get the same cap:
+  a step faster than the type allows starts a new segment, so a spike in a file adds no distance.
 - **No Google Play Services dependency**: location uses the platform `LocationManager` (GPS
   provider); maps use MapLibre with a configurable style URL.
 - **No cloud backup** of app data (`allowBackup=false`): GPS tracks are personal data.

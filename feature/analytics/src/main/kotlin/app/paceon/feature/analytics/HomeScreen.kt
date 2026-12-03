@@ -31,22 +31,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.paceon.core.common.formatDistance
 import app.paceon.core.common.formatDuration
 import app.paceon.core.common.formatElevation
-import app.paceon.core.common.formatPace
-import app.paceon.core.common.formatSpeed
+import app.paceon.core.common.formatPaceOrSpeed
 import app.paceon.core.data.totals
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.designsystem.EmptyState
+import app.paceon.core.designsystem.Section
 import app.paceon.core.designsystem.StatItem
 import app.paceon.core.designsystem.StatRow
-import app.paceon.core.designsystem.Section
 import app.paceon.core.designsystem.labelRes
-import app.paceon.core.model.ActivityType
-import app.paceon.core.model.Metric
-import app.paceon.core.model.metrics
-import app.paceon.core.model.paceDistanceM
+import app.paceon.core.designsystem.rememberWeekFields
 import java.time.LocalDate
-import java.time.temporal.WeekFields
-import java.util.Locale
+import app.paceon.core.designsystem.R as DesignR
 
 /** Overview (local statistics) and Feed; [actions] and [feed] come from the app so features stay independent. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -87,8 +82,8 @@ internal fun HomeScreen(
 @Composable
 private fun Dashboard(activities: List<ActivityEntity>, modifier: Modifier) {
     val today = LocalDate.now()
-    val current = remember(activities, today) {
-        val weekFields = WeekFields.of(Locale.getDefault())
+    val weekFields = rememberWeekFields()
+    val current = remember(activities, today, weekFields) {
         Period.entries.associateWith { activities.buckets(it, today, 1, weekFields).single().totals }
     }
     val allTime = remember(activities) { activities.totals() }
@@ -106,21 +101,21 @@ private fun Dashboard(activities: List<ActivityEntity>, modifier: Modifier) {
                 val totals = current.getValue(period)
                 Section(stringResource(title)) {
                     StatRow {
-                        StatItem(R.string.stat_distance, formatDistance(totals.distanceM))
-                        StatItem(R.string.stat_time, formatDuration(totals.movingTimeS))
-                        StatItem(R.string.stat_activities, totals.count.toString())
+                        StatItem(DesignR.string.stat_distance, formatDistance(totals.distanceM))
+                        StatItem(DesignR.string.stat_moving_time, formatDuration(totals.movingTimeS))
+                        StatItem(DesignR.string.stat_activities, totals.count.toString())
                     }
                 }
             }
         Section(stringResource(R.string.all_time)) {
             StatRow {
-                StatItem(R.string.stat_activities, allTime.count.toString())
-                StatItem(R.string.stat_distance, formatDistance(allTime.distanceM))
-                StatItem(R.string.stat_time, formatDuration(allTime.movingTimeS))
-                StatItem(R.string.stat_elevation, formatElevation(allTime.elevGainM))
+                StatItem(DesignR.string.stat_activities, allTime.count.toString())
+                StatItem(DesignR.string.stat_distance, formatDistance(allTime.distanceM))
+                StatItem(DesignR.string.stat_moving_time, formatDuration(allTime.movingTimeS))
+                StatItem(DesignR.string.stat_elev_gain, formatElevation(allTime.elevGainM))
             }
         }
-        val averages = byType.mapNotNull { (type, totals) -> totals.averageSpeedMps?.let { averageText(it, type) }?.let { type to it } }
+        val averages = byType.mapNotNull { (type, totals) -> totals.averageSpeedMps?.let(type::formatPaceOrSpeed)?.let { type to it } }
         if (averages.isNotEmpty()) {
             Section(stringResource(R.string.averages)) {
                 averages.forEach { (type, value) ->
@@ -132,11 +127,4 @@ private fun Dashboard(activities: List<ActivityEntity>, modifier: Modifier) {
             }
         }
     }
-}
-
-/** Average pace for pace types, average speed for speed types, null for types with neither. */
-internal fun averageText(speedMps: Double, type: ActivityType): String? = when {
-    Metric.PACE in type.metrics -> formatPace(speedMps, type.paceDistanceM)
-    Metric.SPEED in type.metrics -> formatSpeed(speedMps)
-    else -> null
 }

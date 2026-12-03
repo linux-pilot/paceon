@@ -10,7 +10,10 @@ import { AuthController } from './auth/auth.controller.js';
 import { AuthService } from './auth/auth.service.js';
 import { AuthGuard } from './common.js';
 import { config } from './config.js';
-import { entities } from './entities.js';
+import { PrivacyZone } from './account/account.entities.js';
+import { User } from './users.js';
+import { Activity, GymSet } from './activities/activities.entities.js';
+import { EmailToken, RefreshToken } from './auth/auth.entities.js';
 import { MailService } from './mail.service.js';
 import { Init1764000000000 } from './migrations/1764000000000-init.js';
 import { Social1765000000000 } from './migrations/1765000000000-social.js';
@@ -25,7 +28,7 @@ import { SocialService } from './social/social.service.js';
       useFactory: () => ({
         type: 'postgres',
         url: config().databaseUrl,
-        entities,
+        entities: [User, RefreshToken, EmailToken, PrivacyZone, Activity, GymSet],
         migrations: [Init1764000000000, Social1765000000000, PrivacyOffset1766000000000],
         migrationsRun: true,
         synchronize: false,

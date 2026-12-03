@@ -8,7 +8,6 @@ import java.time.temporal.WeekFields
 
 internal enum class PlanStatus { DONE, PLANNED, MISSED }
 
-/** Done when an activity of the planned type started on the planned day; missed once that day has passed. */
 internal fun PlannedWorkoutEntity.status(activitiesOnDay: List<ActivityEntity>, today: LocalDate): PlanStatus = when {
     activitiesOnDay.any { it.type == type } -> PlanStatus.DONE
     LocalDate.ofEpochDay(epochDay).isBefore(today) -> PlanStatus.MISSED

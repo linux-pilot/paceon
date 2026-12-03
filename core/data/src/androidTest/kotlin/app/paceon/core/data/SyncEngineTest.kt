@@ -7,12 +7,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.PaceonDatabase
 import app.paceon.core.database.RecordingSessionEntity
+import app.paceon.core.database.toEntity
 import app.paceon.core.model.ActivitySource
 import app.paceon.core.model.ActivityType
 import app.paceon.core.model.RecordingStatus
 import app.paceon.core.model.TrackPoint
 import app.paceon.core.model.Visibility
-import app.paceon.core.database.toEntity
 import app.paceon.core.network.ActivityDto
 import app.paceon.core.network.ApiError
 import app.paceon.core.network.ChangesPage
@@ -23,8 +23,8 @@ import app.paceon.core.network.RemoteActivity
 import app.paceon.core.network.SyncResult
 import app.paceon.core.network.TrackPointDto
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -287,6 +287,7 @@ class SyncEngineTest {
     private class FakeSyncManager : SyncManager {
         var requests = 0
         override val status = MutableStateFlow(SyncStatus())
+    override fun start() = Unit
         override fun requestSync() {
             requests++
         }

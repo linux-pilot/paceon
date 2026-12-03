@@ -1,9 +1,11 @@
 package app.paceon.core.maps
 
 import android.os.SystemClock
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -50,19 +52,33 @@ private const val FOLLOW_ZOOM = 16.0
 /** A growing (recording) route is redrawn at most this often; a replaced route is drawn at once. */
 private const val ROUTE_REDRAW_MS = 5_000L
 
+/** The MapLibre style every map uses (the user's map provider setting); null until it is known. */
+val LocalMapStyleUrl = compositionLocalOf<String?> { null }
+
 /**
  * MapLibre map drawing [route] (one line per segment, so pauses show as gaps) and an optional
- * [position] dot. [styleUrl] is any MapLibre style; tiles are fetched from that provider.
+ * [position] dot, in the style of [LocalMapStyleUrl]; nothing is drawn until the style is known.
  * With [followPosition] the camera tracks [position]; otherwise it fits the whole route.
  */
 @Composable
 fun RouteMap(
-    styleUrl: String,
     route: List<TrackPoint>,
     modifier: Modifier = Modifier,
     position: TrackPoint? = null,
     followPosition: Boolean = false,
-) = key(styleUrl) {
+) {
+    val styleUrl = LocalMapStyleUrl.current
+    if (styleUrl == null) Box(modifier) else key(styleUrl) { StyledRouteMap(styleUrl, route, modifier, position, followPosition) }
+}
+
+@Composable
+private fun StyledRouteMap(
+    styleUrl: String,
+    route: List<TrackPoint>,
+    modifier: Modifier,
+    position: TrackPoint?,
+    followPosition: Boolean,
+) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mapView = remember {
@@ -165,7 +181,7 @@ fun RouteMap(
 
 private fun List<TrackPoint>.toFeature(): Feature {
     val lines = groupBy { it.segment }.values
-        .filter { it.size >= 2 } // a single fix is not a line
+        .filter { it.size >= 2 }
         .map { segment -> segment.map { Point.fromLngLat(it.lon, it.lat) } }
     return Feature.fromGeometry(MultiLineString.fromLngLats(lines))
 }

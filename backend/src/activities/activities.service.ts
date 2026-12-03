@@ -1,9 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource, EntityManager, In } from 'typeorm';
 import { advisoryLock, apiError, notFound } from '../common.js';
-import { ActivityDto, ChangesPage, PutActivityRequest, RemoteActivity, SyncResult, TrackPointDto } from '../dto.js';
-import { Activity, GymSet, User } from '../entities.js';
-import { activityVisibleTo, FILTERED_TRACK_SQL, isFollower, PointRow, RAW_TRACK_SQL, toPoint } from './privacy.js';
+import { User } from '../users.js';
+import { activityVisible } from '../visibility.js';
+import { ActivityDto, ChangesPage, PutActivityRequest, RemoteActivity, SyncResult, TrackPointDto } from './activities.dto.js';
+import { Activity, GymSet } from './activities.entities.js';
+import { FILTERED_TRACK_SQL, PointRow, RAW_TRACK_SQL, toPoint } from './privacy.js';
 import { checkTrack } from './track.js';
 
 const POINT_CHUNK = 10_000;
@@ -33,7 +35,7 @@ export class ActivitiesService {
       if (existing.userId !== userId) throw notFound();
       if (existing.deleted) throw apiError(410, 'ACTIVITY_DELETED', 'The activity was deleted');
       if (body.baseVersion !== existing.version) {
-        const server = await this.remote(m, existing);
+        const server = remoteOf(existing, (await loadSets(m, [id])).get(id));
         // A retried request whose first attempt succeeded: same content, nothing to resolve.
         if (JSON.stringify(server.activity) === JSON.stringify(canonical(activity))) return { id, version: existing.version };
         throw apiError(409, 'VERSION_CONFLICT', 'The activity changed on the server', { server });
@@ -76,7 +78,7 @@ export class ActivitiesService {
     const { activity, owner } = await this.visible(viewerId, id);
     if (!activity.hasTrack) return [];
     if (owner.id === viewerId) return this.rawTrack(id);
-    const rows: PointRow[] = await this.ds.query(FILTERED_TRACK_SQL, [id, owner.hideStartFinishM, owner.id]);
+    const rows: PointRow[] = await this.ds.query(FILTERED_TRACK_SQL, [id, owner.id]);
     return rows.map((r) => toPoint(r, false));
   }
 
@@ -103,7 +105,6 @@ export class ActivitiesService {
     };
   }
 
-  /** Live activities by id with their gym sets, for feed items. */
   async dtos(ids: string[]): Promise<Map<string, ActivityDto>> {
     if (!ids.length) return new Map();
     const rows = await this.ds.manager.findBy(Activity, { id: In(ids), deleted: false });
@@ -111,7 +112,6 @@ export class ActivitiesService {
     return new Map(rows.map((a) => [a.id, toDto(a, sets.get(a.id))]));
   }
 
-  /** Every live activity of a user with gym sets, for the data export. */
   async allOf(userId: string): Promise<RemoteActivity[]> {
     const rows = await this.ds.getRepository(Activity).find({ where: { userId, deleted: false }, order: { startTime: 'ASC' } });
     const sets = await loadSets(this.ds.manager, rows.map((a) => a.id));
@@ -123,12 +123,8 @@ export class ActivitiesService {
     const activity = await this.ds.manager.findOneBy(Activity, { id });
     if (!activity) throw notFound();
     const owner = await this.ds.manager.findOneByOrFail(User, { id: activity.userId });
-    if (!activityVisibleTo(activity, owner, viewerId, await isFollower(this.ds, viewerId, owner.id))) throw notFound();
+    if (!(await activityVisible(this.ds, viewerId, activity, owner))) throw notFound();
     return { activity, owner };
-  }
-
-  private async remote(m: EntityManager, a: Activity): Promise<RemoteActivity> {
-    return remoteOf(a, (await loadSets(m, [a.id])).get(a.id));
   }
 }
 
@@ -178,7 +174,7 @@ async function loadSets(m: EntityManager, ids: string[]): Promise<Map<string, Gy
 
 async function replaceSets(m: EntityManager, id: string, a: ActivityDto): Promise<void> {
   await m.delete(GymSet, { activityId: id });
-  const sets = (a.gymSets ?? []).map((s) => ({ activityId: id, setIndex: s.setIndex, exercise: s.exercise, reps: s.reps, weightKg: s.weightKg ?? null }));
+  const sets = canonical(a).gymSets!.map((s) => ({ activityId: id, ...s }));
   if (sets.length) await m.insert(GymSet, sets);
 }
 

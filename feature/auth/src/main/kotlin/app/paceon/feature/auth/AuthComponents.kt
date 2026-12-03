@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentType
@@ -31,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import app.paceon.core.data.AccountError
 import app.paceon.core.data.AccountException
 import app.paceon.core.data.MAX_EMAIL_LENGTH
-import app.paceon.core.data.messageRes
 import app.paceon.core.designsystem.BackTopBar
 
 @Composable
@@ -93,7 +93,7 @@ internal fun ErrorMessage(error: AccountException?) {
         AccountError.LOCAL_NETWORK_DENIED -> stringResource(R.string.error_local_network_denied)
         AccountError.VALIDATION -> error.message ?: stringResource(R.string.sign_in_error_server)
         AccountError.SERVER -> stringResource(R.string.sign_in_error_server)
-        else -> stringResource(error.error.messageRes())
+        else -> error.describe(LocalContext.current)
     }
     Text(
         text,

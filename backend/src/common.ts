@@ -5,13 +5,13 @@ import {
   createParamDecorator,
   ExecutionContext,
   HttpException,
-  HttpStatus,
   Injectable,
   ParseUUIDPipe,
-  UnauthorizedException,
 } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import { JwtService } from '@nestjs/jwt';
+import { ApiQuery } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { DataSource, EntityManager } from 'typeorm';
 
 export type ErrorCode =
@@ -29,10 +29,24 @@ export function apiError(status: number, code: ErrorCode, message: string, extra
   return new HttpException({ statusCode: status, error: STATUS_CODES[status], message, code, ...extra }, status);
 }
 
+export const API_PREFIX = 'api/v1';
+
 export const notFound = () => new HttpException({ statusCode: 404, error: 'Not Found', message: 'Not found' }, 404);
 
-/** Malformed ids answer 404 like missing ones. */
-export const UuidParam = new ParseUUIDPipe({ errorHttpStatusCode: HttpStatus.NOT_FOUND });
+export const unauthorized = () => new HttpException({ statusCode: 401, error: 'Unauthorized', message: 'Unauthorized' }, 401);
+
+/** Writes `e` from Express middleware, which runs outside Nest's exception filter. */
+export function sendError(res: Response, e: HttpException): void {
+  res.status(e.getStatus()).json(e.getResponse());
+}
+
+const MARKUP_ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+/** Text for HTML or XML: markup characters escaped, and the control characters XML 1.0 forbids even escaped removed. */
+export const escapeMarkup = (s: string) =>
+  s.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/[&<>"']/g, (c) => MARKUP_ESCAPES[c]);
+
+/** Malformed ids answer exactly like missing ones. */
+export const UuidParam = new ParseUUIDPipe({ exceptionFactory: notFound });
 
 export const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 export const randomToken = () => randomBytes(32).toString('base64url');
@@ -45,17 +59,27 @@ export async function advisoryLock(m: EntityManager, key: string): Promise<void>
   await m.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [key]);
 }
 
-/** Postgres unique_violation, optionally on a specific constraint. */
-export function isUniqueViolation(e: unknown, constraint?: string): boolean {
+/** Postgres unique_violation on `constraint`. */
+export function isUniqueViolation(e: unknown, constraint: string): boolean {
   const err = e as { code?: string; constraint?: string; driverError?: { code?: string; constraint?: string } };
   const d = err.driverError ?? err;
-  return d.code === '23505' && (!constraint || d.constraint === constraint);
+  return d.code === '23505' && d.constraint === constraint;
 }
 
-export function parseLimit(raw: string | undefined, fallback: number, max: number): number {
-  if (raw === undefined || raw === '') return fallback;
+/** Page size of a list endpoint: the default and the largest a client may ask for. */
+export interface PageSize {
+  fallback: number;
+  max: number;
+}
+
+/** Documents `limit` with the numbers `parseLimit` enforces. */
+export const LimitQuery = (size: PageSize) =>
+  ApiQuery({ name: 'limit', required: false, description: `1–${size.max}, default ${size.fallback}` });
+
+export function parseLimit(raw: string | undefined, size: PageSize): number {
+  if (raw === undefined || raw === '') return size.fallback;
   const n = Number(raw);
-  if (!Number.isInteger(n) || n < 1 || n > max) throw apiError(400, 'VALIDATION_FAILED', `limit must be an integer between 1 and ${max}`);
+  if (!Number.isInteger(n) || n < 1 || n > size.max) throw apiError(400, 'VALIDATION_FAILED', `limit must be an integer between 1 and ${size.max}`);
   return n;
 }
 
@@ -65,22 +89,19 @@ export function singleQuery(raw: unknown, name: string): string | undefined {
   throw apiError(400, 'VALIDATION_FAILED', `${name} must be a single string`);
 }
 
-/** Opaque cursor of lists ordered by (`n`, `id`), e.g. start time or epoch ms of creation. */
-export const encodeCursor = (n: number, id: string) => Buffer.from(JSON.stringify([n, id])).toString('base64url');
+/** Opaque cursor of lists ordered by (`n`, `id`), e.g. start time or epoch µs of creation. */
+const encodeCursor = (n: number, id: string) => Buffer.from(JSON.stringify([n, id])).toString('base64url');
 
-export function decodeCursor(cursor: string): [number, string] {
+function decodeCursor(cursor: string): [number, string] {
+  let parsed: unknown = null;
   try {
-    const [n, id] = JSON.parse(Buffer.from(cursor, 'base64url').toString()) as unknown[];
-    if (Number.isSafeInteger(n) && typeof id === 'string' && isUUID(id)) return [n as number, id];
+    parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString());
   } catch {
-    // fall through
+    // not JSON: rejected below like any other malformed cursor
   }
+  const [n, id] = Array.isArray(parsed) ? parsed : [];
+  if (Number.isSafeInteger(n) && typeof id === 'string' && isUUID(id)) return [n as number, id];
   throw apiError(400, 'VALIDATION_FAILED', 'Invalid cursor');
-}
-
-/** The cursor after a page queried with `limit + 1` rows; null on the last page. */
-export function nextCursor<R>(rows: R[], limit: number, key: (row: R) => [number, string]): string | null {
-  return rows.length > limit ? encodeCursor(...key(rows[limit - 1])) : null;
 }
 
 /** Exact epoch microseconds of a timestamptz column, for cursors (ms would tie requests within one millisecond). */
@@ -90,17 +111,43 @@ export const epochUsSql = (column: string) => `(extract(epoch FROM ${column}) * 
 export const usToMs = (us: string) => Math.floor(Number(us) / 1000);
 
 /**
- * `AND (column, id) <op> cursor` for a keyset page, appending its two parameters; '' without a cursor.
- * `column` is a bigint, or with `time` a timestamptz whose cursor value came from `epochUsSql`.
+ * How a keyset list is ordered: by `column` then `id`, newest first (`desc`) or oldest first. `column` is a
+ * timestamptz (cursor values in epoch µs, see `epochUsSql`) or, with `bigint`, a bigint column.
  */
-export function keysetSql(cursor: string | undefined, params: unknown[], column: string, id: string, op: '<' | '>', time = true): string {
-  if (!cursor) return '';
-  params.push(...decodeCursor(cursor));
-  const value = time ? `timestamptz 'epoch' + $${params.length - 1}::bigint * interval '1 microsecond'` : `$${params.length - 1}::bigint`;
-  return `AND (${column}, ${id}) ${op} (${value}, $${params.length}::uuid)`;
+interface KeysetOrder {
+  column: string;
+  id: string;
+  desc: boolean;
+  bigint?: boolean;
 }
 
-/** The user id of a valid `Bearer` access token, else null. Shared by `AuthGuard` and the upload body parser. */
+/**
+ * One page of a keyset list. `sql` is a SELECT ending in its WHERE conditions, with `params`; the cursor condition,
+ * ORDER BY and LIMIT are appended. `key` gives a row's cursor value (as selected) and id.
+ */
+export async function keysetPage<R>(
+  db: DataSource | EntityManager,
+  sql: string,
+  params: unknown[],
+  order: KeysetOrder,
+  cursor: string | undefined,
+  limit: number,
+  key: (row: R) => [number, string],
+): Promise<{ rows: R[]; nextCursor: string | null }> {
+  const all = [...params];
+  let after = '';
+  if (cursor) {
+    all.push(...decodeCursor(cursor));
+    const value = order.bigint ? `$${all.length - 1}::bigint` : `timestamptz 'epoch' + $${all.length - 1}::bigint * interval '1 microsecond'`;
+    after = `AND (${order.column}, ${order.id}) ${order.desc ? '<' : '>'} (${value}, $${all.length}::uuid)`;
+  }
+  all.push(limit + 1);
+  const direction = order.desc ? ' DESC' : '';
+  const rows: R[] = await db.query(`${sql} ${after} ORDER BY ${order.column}${direction}, ${order.id}${direction} LIMIT $${all.length}`, all);
+  return { rows: rows.slice(0, limit), nextCursor: rows.length > limit ? encodeCursor(...key(rows[limit - 1])) : null };
+}
+
+/** The user id of a valid `Bearer` access token, else null. */
 export function bearerSubject(jwt: JwtService, authorization: string | undefined): string | null {
   const [scheme, token] = (authorization ?? '').split(' ');
   if (scheme !== 'Bearer' || !token) return null;
@@ -121,10 +168,10 @@ export class AuthGuard implements CanActivate {
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const req = ctx.switchToHttp().getRequest<{ headers: Record<string, string | undefined>; userId?: string }>();
     const sub = bearerSubject(this.jwt, req.headers.authorization);
-    if (!sub) throw new UnauthorizedException();
+    if (!sub) throw unauthorized();
     // Access tokens outlive a deleted account by up to 15 min.
     const rows: unknown[] = await this.ds.query('SELECT 1 FROM users WHERE id = $1', [sub]);
-    if (!rows.length) throw new UnauthorizedException();
+    if (!rows.length) throw unauthorized();
     req.userId = sub;
     return true;
   }

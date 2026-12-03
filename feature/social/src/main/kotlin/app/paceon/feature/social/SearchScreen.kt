@@ -32,6 +32,7 @@ import app.paceon.core.data.AccountException
 import app.paceon.core.data.SocialRepository
 import app.paceon.core.designsystem.BackTopBar
 import app.paceon.core.designsystem.EmptyState
+import app.paceon.core.designsystem.ErrorState
 import app.paceon.core.network.UserSummary
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.FlowPreview
@@ -113,7 +114,7 @@ internal fun SearchScreen(onBack: () -> Unit, onOpenUser: (String) -> Unit, view
             val results = viewModel.results
             val error = viewModel.error
             when {
-                error != null -> ErrorState(error, viewModel::retry, Modifier.fillMaxWidth())
+                error != null -> ErrorState(error.text(), viewModel::retry, Modifier.fillMaxWidth())
                 results == null -> Unit
                 results.isEmpty() -> EmptyState(stringResource(R.string.search_empty_title), stringResource(R.string.search_empty_message))
                 else -> LazyColumn {

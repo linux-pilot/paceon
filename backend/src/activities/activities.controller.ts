@@ -1,8 +1,11 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { AuthGuard, parseLimit, UserId, UuidParam } from '../common.js';
-import { ActivityDto, ChangesPage, PutActivityRequest, SyncResult, TrackPointDto } from '../dto.js';
+import { AuthGuard, LimitQuery, PageSize, parseLimit, UserId, UuidParam } from '../common.js';
+import { ActivityDto, ChangesPage, PutActivityRequest, SyncResult, TrackPointDto } from './activities.dto.js';
 import { ActivitiesService } from './activities.service.js';
+
+/** Android asks for the default (core/network PaceonApi.changes). */
+const CHANGES_PAGE: PageSize = { fallback: 200, max: 500 };
 
 @ApiTags('activities')
 @ApiBearerAuth()
@@ -34,8 +37,8 @@ export class ActivitiesController {
 
   @Get('sync/changes')
   @ApiQuery({ name: 'cursor', required: false })
-  @ApiQuery({ name: 'limit', required: false, description: '1–500, default 200' })
+  @LimitQuery(CHANGES_PAGE)
   changes(@UserId() userId: string, @Query('cursor') cursor?: string, @Query('limit') limit?: string): Promise<ChangesPage> {
-    return this.activities.changes(userId, cursor, parseLimit(limit, 200, 500));
+    return this.activities.changes(userId, cursor, parseLimit(limit, CHANGES_PAGE));
   }
 }

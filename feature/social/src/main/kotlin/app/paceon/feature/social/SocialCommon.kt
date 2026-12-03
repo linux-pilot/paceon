@@ -1,26 +1,20 @@
 package app.paceon.feature.social
 
-import android.graphics.BitmapFactory
 import android.text.format.DateUtils
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -31,40 +25,35 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
-import app.paceon.core.data.AccountError
 import app.paceon.core.data.AccountException
-import app.paceon.core.data.messageRes
 import app.paceon.core.data.SocialRepository
+import app.paceon.core.designsystem.Avatar
 import app.paceon.core.designsystem.EmptyState
-import app.paceon.core.designsystem.InitialAvatar
+import app.paceon.core.designsystem.ErrorState
+import app.paceon.core.designsystem.decodePhoto
 import app.paceon.core.network.FeedItem
 import app.paceon.core.network.Page
 import app.paceon.core.network.UserSummary
+import app.paceon.core.network.name
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /** Cursor-paged list loaded in [scope]; [load] fetches the page after a cursor (null = first page). */
 internal class Paged<T>(
-    private val scope: CoroutineScope,
-    private val key: (T) -> Any,
+    val scope: CoroutineScope,
+    val key: (T) -> Any,
     private val load: suspend (cursor: String?) -> Page<T>,
 ) {
-    /** Null until the first page arrives. */
     var items by mutableStateOf<List<T>?>(null)
         private set
     var loading by mutableStateOf(false)
@@ -131,7 +120,7 @@ internal class Paged<T>(
 }
 
 /** Gives or takes back kudos at once and reverts when the server refuses; taps during a request are ignored, so requests never race. */
-internal fun Paged<FeedItem>.toggleKudos(item: FeedItem, social: SocialRepository, scope: CoroutineScope, onError: (AccountException) -> Unit) {
+internal fun Paged<FeedItem>.toggleKudos(item: FeedItem, social: SocialRepository, onError: (AccountException) -> Unit) {
     val id = item.activity.id
     if (!inFlight.add(id)) return
     val given = !item.kudoed
@@ -159,7 +148,6 @@ internal fun FeedItem.withKudos(given: Boolean) =
 @Composable
 internal fun <T> PagedList(
     paged: Paged<T>,
-    key: (T) -> Any,
     emptyTitle: String,
     emptyMessage: String,
     modifier: Modifier = Modifier,
@@ -168,26 +156,18 @@ internal fun <T> PagedList(
     row: @Composable (T) -> Unit,
 ) {
     val items = paged.items
-    val error = paged.error
+    val error = paged.error?.describe(LocalContext.current)
     PullToRefreshBox(paged.refreshing, onRefresh = onRefresh, modifier = modifier.fillMaxSize()) {
         LazyColumn(Modifier.fillMaxSize()) {
             header?.invoke(this)
-            // Without a header the state fills the screen; below one it follows it.
             when {
-                items == null && error != null -> item {
-                    ErrorState(error, paged::retry, if (header == null) Modifier.fillParentMaxSize() else Modifier.fillParentMaxWidth())
-                }
+                items == null && error != null -> item { ErrorState(error, paged::retry, stateModifier(header == null)) }
                 items == null -> item {
-                    Box(
-                        if (header == null) Modifier.fillParentMaxSize() else Modifier.fillParentMaxWidth().padding(32.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { CircularProgressIndicator() }
+                    Box(stateModifier(header == null).padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 }
-                items.isEmpty() -> item {
-                    EmptyState(emptyTitle, emptyMessage, if (header == null) Modifier.fillParentMaxSize() else Modifier.fillParentMaxWidth())
-                }
+                items.isEmpty() -> item { EmptyState(emptyTitle, emptyMessage, stateModifier(header == null)) }
                 else -> {
-                    itemsIndexed(items, key = { _, it -> key(it) }) { index, it ->
+                    itemsIndexed(items, key = { _, it -> paged.key(it) }) { index, it ->
                         if (index >= items.lastIndex - 2) LaunchedEffect(items.size) { paged.loadMore() }
                         row(it)
                         HorizontalDivider()
@@ -205,28 +185,13 @@ internal fun <T> PagedList(
     }
 }
 
-@Composable
-internal fun ErrorState(error: AccountException, onRetry: () -> Unit, modifier: Modifier = Modifier) {
-    Column(
-        modifier.padding(32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(error.text(), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
-        Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
-    }
-}
+/** Without a header a state fills the screen; below one it follows it. */
+private fun LazyItemScope.stateModifier(fillScreen: Boolean) = if (fillScreen) Modifier.fillParentMaxSize() else Modifier.fillParentMaxWidth()
 
 @Composable
-internal fun Loading(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-}
+internal fun AccountException.text(): String = describe(LocalContext.current)
 
-@Composable
-internal fun AccountException.text(): String =
-    message?.takeIf { error == AccountError.VALIDATION } ?: stringResource(error.messageRes())
-
-/** Loads profile photos through the cache of [SocialRepository]; one instance per screen. */
+/** Loads profile photos through the shared photo cache ([SocialRepository.avatar]); one instance per screen. */
 @HiltViewModel
 internal class AvatarViewModel @Inject constructor(private val social: SocialRepository) : ViewModel() {
     suspend fun load(userId: String): ImageBitmap? {
@@ -235,23 +200,15 @@ internal class AvatarViewModel @Inject constructor(private val social: SocialRep
         } catch (_: AccountException) {
             null // the initial stands in
         } ?: return null
-        return withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }
+        return decodePhoto(bytes)
     }
 }
 
-/** Decorative: always shown next to the name, which screen readers read instead. */
 @Composable
 internal fun Avatar(userId: String, username: String, hasPhoto: Boolean, size: Dp = 40.dp, viewModel: AvatarViewModel = hiltViewModel()) {
     val photo by produceState<ImageBitmap?>(null, userId, hasPhoto) { value = if (hasPhoto) viewModel.load(userId) else null }
-    val current = photo
-    if (current != null) {
-        Image(current, null, Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
-    } else {
-        InitialAvatar(username, size)
-    }
+    Avatar(photo, username, size)
 }
-
-internal val UserSummary.name get() = displayName.ifBlank { username }
 
 @Composable
 internal fun UserRow(user: UserSummary, onClick: () -> Unit, trailing: (@Composable () -> Unit)? = null) {

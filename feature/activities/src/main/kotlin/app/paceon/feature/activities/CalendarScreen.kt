@@ -1,5 +1,6 @@
 package app.paceon.feature.activities
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -50,18 +50,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.paceon.core.common.formatDistance
 import app.paceon.core.common.formatDuration
+import app.paceon.core.common.weekStart
 import app.paceon.core.data.ActivityRepository
 import app.paceon.core.data.localDate
 import app.paceon.core.data.totals
-import app.paceon.core.data.weekStart
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.PlannedWorkoutEntity
 import app.paceon.core.designsystem.BackTopBar
+import app.paceon.core.designsystem.Chips
 import app.paceon.core.designsystem.StatItem
 import app.paceon.core.designsystem.StatRow
 import app.paceon.core.designsystem.labelRes
-import app.paceon.core.model.Metric
-import app.paceon.core.model.metrics
+import app.paceon.core.designsystem.rememberWeekFields
+import app.paceon.core.designsystem.summaryLine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -73,6 +74,7 @@ import java.time.format.FormatStyle
 import java.time.format.TextStyle
 import java.time.temporal.WeekFields
 import javax.inject.Inject
+import app.paceon.core.designsystem.R as DesignR
 
 @HiltViewModel
 internal class CalendarViewModel @Inject constructor(repository: ActivityRepository) : ViewModel() {
@@ -82,7 +84,28 @@ internal class CalendarViewModel @Inject constructor(repository: ActivityReposit
         repository.observePlannedWorkouts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 }
 
-private enum class CalendarMode { MONTH, WEEK }
+private enum class CalendarMode(@param:StringRes val label: Int) {
+    MONTH(R.string.calendar_month) {
+        override fun days(anchor: LocalDate, weekFields: WeekFields) = monthGrid(YearMonth.from(anchor), weekFields)
+        override fun shift(anchor: LocalDate, by: Long): LocalDate = anchor.plusMonths(by)
+        override fun title(visible: List<LocalDate>): String = DateTimeFormatter.ofPattern("LLLL yyyy").format(visible.first())
+    },
+    WEEK(R.string.calendar_week) {
+        override fun days(anchor: LocalDate, weekFields: WeekFields) =
+            weekStart(anchor, weekFields).let { start -> List(7) { start.plusDays(it.toLong()) } }
+        override fun shift(anchor: LocalDate, by: Long): LocalDate = anchor.plusWeeks(by)
+        override fun title(visible: List<LocalDate>): String {
+            val format = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
+            return "${format.format(visible.first())} – ${format.format(visible.last())}"
+        }
+    },
+    ;
+
+    /** The visible days around [anchor]; null pads a month grid to whole weeks. */
+    abstract fun days(anchor: LocalDate, weekFields: WeekFields): List<LocalDate?>
+    abstract fun shift(anchor: LocalDate, by: Long): LocalDate
+    abstract fun title(visible: List<LocalDate>): String
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -96,17 +119,14 @@ internal fun CalendarScreen(
     val plans by viewModel.plans.collectAsStateWithLifecycle()
     val today = LocalDate.now()
     val locale = LocalConfiguration.current.locales[0]
-    val weekFields = remember(locale) { WeekFields.of(locale) }
+    val weekFields = rememberWeekFields()
     var mode by rememberSaveable { mutableStateOf(CalendarMode.MONTH) }
     // The selected day also anchors the visible month or week.
     var selectedDay by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
     val selected = LocalDate.ofEpochDay(selectedDay)
     val activitiesByDay = remember(activities) { activities.groupBy { it.localDate } }
     val plansByDay = remember(plans) { plans.groupBy { LocalDate.ofEpochDay(it.epochDay) } }
-    val days: List<LocalDate?> = when (mode) {
-        CalendarMode.MONTH -> monthGrid(YearMonth.from(selected), weekFields)
-        CalendarMode.WEEK -> weekStart(selected, weekFields).let { start -> List(7) { start.plusDays(it.toLong()) } }
-    }
+    val days = mode.days(selected, weekFields)
 
     Scaffold(
         topBar = { BackTopBar(stringResource(R.string.calendar_title), onBack) },
@@ -123,21 +143,13 @@ internal fun CalendarScreen(
             Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CalendarMode.entries.forEach { m ->
-                    FilterChip(
-                        selected = mode == m,
-                        onClick = { mode = m },
-                        label = { Text(stringResource(if (m == CalendarMode.MONTH) R.string.calendar_month else R.string.calendar_week)) },
-                    )
-                }
-            }
+            Chips(CalendarMode.entries, mode, { stringResource(it.label) }) { mode = it }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { selectedDay = selected.shift(mode, -1).toEpochDay() }) {
+                IconButton(onClick = { selectedDay = mode.shift(selected, -1).toEpochDay() }) {
                     Icon(painterResource(R.drawable.ic_chevron_left), stringResource(R.string.previous))
                 }
-                Text(rangeTitle(mode, days), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                IconButton(onClick = { selectedDay = selected.shift(mode, 1).toEpochDay() }) {
+                Text(mode.title(days.filterNotNull()), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                IconButton(onClick = { selectedDay = mode.shift(selected, 1).toEpochDay() }) {
                     Icon(painterResource(R.drawable.ic_chevron_right), stringResource(R.string.next))
                 }
             }
@@ -180,19 +192,6 @@ internal fun CalendarScreen(
     }
 }
 
-private fun LocalDate.shift(mode: CalendarMode, by: Long): LocalDate =
-    if (mode == CalendarMode.MONTH) plusMonths(by) else plusWeeks(by)
-
-private fun rangeTitle(mode: CalendarMode, days: List<LocalDate?>): String {
-    val visible = days.filterNotNull()
-    return if (mode == CalendarMode.MONTH) {
-        DateTimeFormatter.ofPattern("LLLL yyyy").format(visible.first())
-    } else {
-        val format = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
-        "${format.format(visible.first())} – ${format.format(visible.last())}"
-    }
-}
-
 @Composable
 private fun RowScope.DayCell(
     day: LocalDate,
@@ -204,7 +203,7 @@ private fun RowScope.DayCell(
 ) {
     val description = listOfNotNull(
         DateTimeFormatter.ofLocalizedDate(FormatStyle.LONG).format(day),
-        pluralStringResource(R.plurals.activity_count, activityCount, activityCount).takeIf { activityCount > 0 },
+        pluralStringResource(DesignR.plurals.activity_count, activityCount, activityCount).takeIf { activityCount > 0 },
         pluralStringResource(R.plurals.planned_count, openPlans, openPlans).takeIf { openPlans > 0 },
     ).joinToString(", ")
     val ink = MaterialTheme.colorScheme.onSurface
@@ -249,9 +248,9 @@ private fun RangeSummary(
     val totals = days.flatMap { activitiesByDay[it].orEmpty() }.totals()
     val statuses = days.flatMap { day -> plansByDay[day].orEmpty().map { it.status(activitiesByDay[day].orEmpty(), today) } }
     StatRow {
-        StatItem(R.string.stat_activities, totals.count.toString())
-        StatItem(R.string.stat_moving_time, formatDuration(totals.movingTimeS))
-        StatItem(R.string.stat_distance, formatDistance(totals.distanceM))
+        StatItem(DesignR.string.stat_activities, totals.count.toString())
+        StatItem(DesignR.string.stat_moving_time, formatDuration(totals.movingTimeS))
+        StatItem(DesignR.string.stat_distance, formatDistance(totals.distanceM))
         if (statuses.isNotEmpty()) {
             StatItem(
                 R.string.stat_planned_done,
@@ -280,13 +279,10 @@ private fun DayList(
     }
     Column {
         activities.forEach { a ->
-            val distance = a.distanceM?.takeIf { Metric.DISTANCE in a.type.metrics }
             ListItem(
                 overlineContent = { Text(stringResource(a.type.labelRes())) },
                 headlineContent = { Text(a.title) },
-                supportingContent = {
-                    Text(listOfNotNull(distance?.let(::formatDistance), formatDuration(a.movingTimeS)).joinToString(" · "))
-                },
+                supportingContent = { Text(a.summaryLine()) },
                 modifier = Modifier.clickable { onOpenActivity(a.id) },
             )
         }

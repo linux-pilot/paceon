@@ -1,29 +1,23 @@
 package app.paceon.feature.profile
 
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -41,10 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -67,20 +58,25 @@ import app.paceon.core.data.MAX_DISPLAY_NAME_LENGTH
 import app.paceon.core.data.SocialRepository
 import app.paceon.core.data.SyncManager
 import app.paceon.core.data.SyncStatus
-import app.paceon.core.designsystem.BackTopBar
-import app.paceon.core.designsystem.InitialAvatar
-import app.paceon.core.designsystem.Section
 import app.paceon.core.data.USERNAME_REGEX
+import app.paceon.core.designsystem.Avatar
+import app.paceon.core.designsystem.BackTopBar
+import app.paceon.core.designsystem.ErrorState
+import app.paceon.core.designsystem.Loading
+import app.paceon.core.designsystem.NoticeEffect
+import app.paceon.core.designsystem.Section
+import app.paceon.core.designsystem.decodePhoto
 import app.paceon.core.network.MeDto
 import app.paceon.core.network.PublicUser
 import app.paceon.core.network.UpdateMeRequest
+import app.paceon.core.network.name
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.time.LocalDate
 import javax.inject.Inject
+import app.paceon.core.data.R as DataR
+import app.paceon.core.designsystem.R as DesignR
 
 private const val USERNAME_KEY = "username"
 
@@ -95,7 +91,6 @@ internal class ProfileViewModel @Inject constructor(
     val session = account.session
     val syncStatus = syncManager.status
 
-    /** Null while loading or after [loadError]. */
     var me by mutableStateOf<MeDto?>(null)
         private set
     var loadError by mutableStateOf<AccountException?>(null)
@@ -171,14 +166,12 @@ internal class ProfileViewModel @Inject constructor(
 
     fun uploadPhoto(uri: Uri) = act {
         account.uploadPhoto(uri)
-        session.value?.let { social.forgetAvatar(it.userId) }
         me = me?.copy(hasPhoto = true)
         loadPhoto()
     }
 
     fun deletePhoto() = act {
         account.deletePhoto()
-        session.value?.let { social.forgetAvatar(it.userId) }
         me = me?.copy(hasPhoto = false)
         photo = null
     }
@@ -189,10 +182,9 @@ internal class ProfileViewModel @Inject constructor(
         notice = try {
             account.export(uri)
             Notice(R.string.data_export_done)
-        } catch (_: IOException) {
-            Notice(R.string.export_failed)
-        } catch (_: SecurityException) {
-            Notice(R.string.export_failed)
+        } catch (e: Exception) {
+            if (e !is IOException && e !is SecurityException) throw e
+            Notice(DesignR.string.export_failed)
         }
     }
 
@@ -235,8 +227,8 @@ internal class ProfileViewModel @Inject constructor(
     }
 
     private suspend fun loadPhoto() {
-        val bytes = if (me?.hasPhoto == true) account.photo() else null
-        photo = bytes?.let { withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+        val bytes = me?.takeIf { it.hasPhoto }?.let { social.avatar(it.id) }
+        photo = bytes?.let { decodePhoto(it) }
     }
 
     private fun act(block: suspend () -> Unit) {
@@ -272,7 +264,7 @@ internal fun ProfileScreen(
     LaunchedEffect(session) {
         if (session != null) wasSignedIn = true else if (wasSignedIn) onSignedOut()
     }
-    NoticeEffect(viewModel.notice, snackbar, viewModel::noticeShown)
+    NoticeEffect(viewModel.notice?.text(), snackbar, viewModel::noticeShown)
     LifecycleResumeEffect(Unit) {
         viewModel.loadCounts()
         onPauseOrDispose {}
@@ -285,15 +277,8 @@ internal fun ProfileScreen(
         val me = viewModel.me
         val loadError = viewModel.loadError
         when {
-            loadError != null -> Column(
-                Modifier.padding(padding).fillMaxSize().padding(32.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(loadError.text(), style = MaterialTheme.typography.bodyLarge)
-                Button(onClick = viewModel::load) { Text(stringResource(R.string.retry)) }
-            }
-            me == null -> Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            loadError != null -> ErrorState(loadError.describe(LocalContext.current), viewModel::load, Modifier.padding(padding).fillMaxSize())
+            me == null -> Loading(Modifier.padding(padding))
             else -> Column(
                 Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(32.dp),
@@ -303,10 +288,10 @@ internal fun ProfileScreen(
                     val counts = viewModel.publicProfile
                     Row {
                         TextButton(onClick = { onOpenFollowers(me.id) }) {
-                            Text(counts?.followerCount?.let { pluralStringResource(R.plurals.follower_count, it, it) } ?: stringResource(R.string.followers))
+                            Text(counts?.followerCount?.let { pluralStringResource(DesignR.plurals.follower_count, it, it) } ?: stringResource(R.string.followers))
                         }
                         TextButton(onClick = { onOpenFollowing(me.id) }) {
-                            Text(counts?.followingCount?.let { stringResource(R.string.following_count, it) } ?: stringResource(R.string.following))
+                            Text(counts?.followingCount?.let { stringResource(DesignR.string.following_count, it) } ?: stringResource(DesignR.string.following))
                         }
                     }
                     OutlinedButton(onClick = onOpenFollowRequests) { Text(stringResource(R.string.follow_requests)) }
@@ -330,15 +315,9 @@ private fun ProfileHeader(viewModel: ProfileViewModel, me: MeDto) {
         uri?.let(viewModel::uploadPhoto)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        val photo = viewModel.photo
-        val description = stringResource(R.string.profile_photo)
-        if (photo != null) {
-            Image(photo, description, Modifier.size(96.dp).clip(CircleShape), contentScale = ContentScale.Crop)
-        } else {
-            InitialAvatar(me.username, 96.dp)
-        }
+        Avatar(viewModel.photo, me.username, 96.dp, contentDescription = stringResource(R.string.profile_photo))
         Column {
-            Text(me.displayName.ifBlank { me.username }, style = MaterialTheme.typography.titleLarge)
+            Text(me.name, style = MaterialTheme.typography.titleLarge)
             Text(me.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row {
                 TextButton(
@@ -360,9 +339,9 @@ private fun ProfileFields(viewModel: ProfileViewModel) {
         OutlinedTextField(
             value = viewModel.username,
             onValueChange = { viewModel.username = it },
-            label = { Text(stringResource(R.string.username)) },
+            label = { Text(stringResource(DesignR.string.username)) },
             isError = !usernameValid,
-            supportingText = { Text(stringResource(R.string.username_rule)) },
+            supportingText = { Text(stringResource(DataR.string.username_rule)) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next, autoCorrectEnabled = false),
             modifier = Modifier.fillMaxWidth(),
@@ -386,7 +365,7 @@ private fun ProfileFields(viewModel: ProfileViewModel) {
             minLines = 3,
             modifier = Modifier.fillMaxWidth(),
         )
-        Button(onClick = viewModel::save, enabled = viewModel.canSave && !viewModel.busy) { Text(stringResource(R.string.save)) }
+        Button(onClick = viewModel::save, enabled = viewModel.canSave && !viewModel.busy) { Text(stringResource(DesignR.string.save)) }
     }
 }
 
@@ -417,7 +396,7 @@ private fun DataSection(viewModel: ProfileViewModel) {
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         uri?.let(viewModel::export)
     }
-    Section(stringResource(R.string.account_section)) {
+    Section(stringResource(DesignR.string.account_section)) {
         Text(stringResource(R.string.export_hint), style = MaterialTheme.typography.bodyMedium)
         OutlinedButton(onClick = { exporter.launch("paceon-export-${LocalDate.now()}.zip") }, enabled = !viewModel.busy) {
             Text(stringResource(R.string.export_data))
@@ -453,9 +432,9 @@ private fun DeleteAccountDialog(viewModel: ProfileViewModel, onDismiss: () -> Un
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it; viewModel.clearDeleteError() },
-                    label = { Text(stringResource(R.string.password)) },
+                    label = { Text(stringResource(DesignR.string.password)) },
                     isError = error != null,
-                    supportingText = error?.let { { Text(it.text()) } },
+                    supportingText = error?.let { { Text(it.describe(LocalContext.current)) } },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
@@ -471,7 +450,7 @@ private fun DeleteAccountDialog(viewModel: ProfileViewModel, onDismiss: () -> Un
             ) { Text(stringResource(R.string.delete_account_confirm)) }
         },
         dismissButton = {
-            TextButton(onClick = { viewModel.clearDeleteError(); onDismiss() }, enabled = !viewModel.busy) { Text(stringResource(R.string.cancel)) }
+            TextButton(onClick = { viewModel.clearDeleteError(); onDismiss() }, enabled = !viewModel.busy) { Text(stringResource(DesignR.string.cancel)) }
         },
     )
 }

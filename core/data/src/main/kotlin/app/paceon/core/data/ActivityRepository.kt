@@ -3,13 +3,14 @@ package app.paceon.core.data
 import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
-import app.paceon.core.common.BEST_EFFORT_DISTANCES_M
+import app.paceon.core.common.BestEffort
 import app.paceon.core.common.bestEffortsMs
 import app.paceon.core.common.computeStats
 import app.paceon.core.common.io.TrackFileException
 import app.paceon.core.common.io.TrackFormat
 import app.paceon.core.common.io.parseTrackFile
 import app.paceon.core.common.io.writeTrackFile
+import app.paceon.core.common.splitImplausibleJumps
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.BestEffortEntity
 import app.paceon.core.database.GymSetEntity
@@ -21,6 +22,7 @@ import app.paceon.core.database.toModel
 import app.paceon.core.model.ActivitySource
 import app.paceon.core.model.TrackPoint
 import app.paceon.core.model.Visibility
+import app.paceon.core.model.maxPlausibleSpeedMps
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -117,9 +119,10 @@ class ActivityRepository @Inject constructor(
         val (bytes, parsed, derived) = withContext(Dispatchers.IO) {
             val bytes = context.contentResolver.openInputStream(uri)?.use { it.readAtMost(MAX_IMPORT_BYTES) }
                 ?: throw IOException("Cannot open $uri")
-            val parsed = parseTrackFile(bytes)
-            val points = parsed.second.points
-            Triple(bytes, parsed, computeStats(points) to bestEffortRows(id, points))
+            val (format, file) = parseTrackFile(bytes)
+            // Stored with the spikes split off, so statistics, records and the synced track agree; the file stays as it was.
+            val track = file.copy(points = splitImplausibleJumps(file.points, file.type.maxPlausibleSpeedMps))
+            Triple(bytes, format to track, computeStats(track.points) to bestEffortRows(id, track.points))
         }
         val (format, track) = parsed
         val (stats, efforts) = derived
@@ -141,7 +144,7 @@ class ActivityRepository @Inject constructor(
                         title = track.name?.take(MAX_TITLE_LENGTH) ?: fallbackTitle,
                         startTime = track.points.first().time,
                         zoneId = ZoneId.systemDefault().id,
-                        distanceM = stats.distanceM,
+                        distanceM = stats.measuredDistanceM,
                         movingTimeS = stats.movingTimeS,
                         elapsedTimeS = stats.elapsedTimeS,
                         elevGainM = stats.elevGainM,
@@ -178,7 +181,7 @@ class ActivityRepository @Inject constructor(
 
 /** Best-effort rows for an activity's stored track; empty when it is shorter than 1 km. */
 fun bestEffortRows(activityId: String, points: List<TrackPoint>): List<BestEffortEntity> =
-    bestEffortsMs(points, BEST_EFFORT_DISTANCES_M).map { (distance, timeMs) -> BestEffortEntity(activityId, distance, timeMs) }
+    bestEffortsMs(points, BestEffort.entries.map { it.distanceM }).map { (distance, timeMs) -> BestEffortEntity(activityId, distance, timeMs) }
 
 private fun InputStream.readAtMost(limit: Long): ByteArray {
     val out = ByteArrayOutputStream()

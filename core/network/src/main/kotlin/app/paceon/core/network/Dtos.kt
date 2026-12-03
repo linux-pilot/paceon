@@ -2,6 +2,8 @@ package app.paceon.core.network
 
 import app.paceon.core.model.ActivitySource
 import app.paceon.core.model.ActivityType
+import app.paceon.core.model.ExerciseSet
+import app.paceon.core.model.MeasuredActivity
 import app.paceon.core.model.Visibility
 import kotlinx.serialization.Serializable
 
@@ -48,27 +50,28 @@ data class UpdateMeRequest(
 
 @Serializable data class NewPrivacyZone(val lat: Double, val lon: Double, val radiusM: Int)
 
-@Serializable data class GymSetDto(val setIndex: Int, val exercise: String, val reps: Int, val weightKg: Double? = null)
+@Serializable
+data class GymSetDto(val setIndex: Int, override val exercise: String, override val reps: Int, override val weightKg: Double? = null) : ExerciseSet
 
 @Serializable
 data class ActivityDto(
     val id: String,
-    val type: ActivityType,
+    override val type: ActivityType,
     val title: String,
     val description: String,
     val startTime: Long,
     val zoneId: String,
-    val distanceM: Double? = null,
-    val movingTimeS: Long,
-    val elapsedTimeS: Long,
-    val elevGainM: Double? = null,
-    val elevLossM: Double? = null,
-    val maxSpeedMps: Double? = null,
+    override val distanceM: Double? = null,
+    override val movingTimeS: Long,
+    override val elapsedTimeS: Long,
+    override val elevGainM: Double? = null,
+    override val elevLossM: Double? = null,
+    override val maxSpeedMps: Double? = null,
     val visibility: Visibility,
     val source: ActivitySource,
     val gymSets: List<GymSetDto> = emptyList(),
     val updatedAt: Long,
-)
+) : MeasuredActivity
 
 @Serializable
 data class TrackPointDto(
@@ -157,3 +160,12 @@ data class NotificationDto(
 @Serializable data class UnreadCount(val count: Int)
 
 @Serializable data class NewComment(val text: String)
+
+/** The display name, or the username without one (or when the profile hides it). */
+val UserSummary.name: String get() = shownName(displayName, username)
+
+val PublicUser.name: String get() = shownName(displayName, username)
+
+val MeDto.name: String get() = shownName(displayName, username)
+
+private fun shownName(displayName: String?, username: String) = displayName?.takeIf { it.isNotBlank() } ?: username

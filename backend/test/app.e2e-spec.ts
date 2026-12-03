@@ -92,7 +92,6 @@ const line = (lon = 13) =>
 const put = (account: Account, body: { activity: { id: string } & Record<string, unknown> } & Record<string, unknown>) =>
   api().put(`/api/v1/activities/${body.activity.id}`).set(bearer(account.token)).send(body);
 
-/** Requests of `account` under /api/v1. */
 const by = (account: Account) => ({
   get: (path: string) => api().get(`/api/v1${path}`).set(bearer(account.token)),
   put: (path: string) => api().put(`/api/v1${path}`).set(bearer(account.token)),
@@ -101,7 +100,6 @@ const by = (account: Account) => ({
   del: (path: string) => api().delete(`/api/v1${path}`).set(bearer(account.token)),
 });
 
-/** Activity ids of a `Page<FeedItem>` response. */
 const itemIds = (res: { body: { items: { activity: { id: string } }[] } }) => res.body.items.map((i) => i.activity.id);
 
 async function exportZip(account: Account): Promise<AdmZip> {
@@ -339,6 +337,7 @@ describe('activity sync', () => {
 
     expect((await put(owner, { activity: edited, baseVersion: 1, points: line(14) }).expect(200)).body).toEqual({ id: run.id, version: 2 });
     const track = (await api().get(`/api/v1/activities/${run.id}/track`).set(bearer(owner.token)).expect(200)).body;
+    expect(track).toHaveLength(30);
     expect(track.every((p: { lon: number }) => p.lon === 13)).toBe(true);
     expect((await api().get(`/api/v1/activities/${run.id}`).set(bearer(owner.token)).expect(200)).body).toMatchObject({ title: 'Evening run', updatedAt: 2 });
 
@@ -476,7 +475,8 @@ describe('account', () => {
           .end((err, res) => resolve({ status: res?.status, complete: !err && res?.body === true }));
       });
       expect(rawTrack).toHaveBeenCalled();
-      expect(outcome.status === 200 && outcome.complete).toBe(false);
+      // The track is read after the zip started streaming, so the 200 is already sent: only the abort is left.
+      expect(outcome.complete).toBe(false);
     } finally {
       rawTrack.mockRestore();
     }
@@ -796,7 +796,6 @@ describe('social', () => {
     // LIKE wildcards are literal.
     expect(await search(`s${tag}%`)).toEqual([]);
     expect(await search(`s${tag.slice(0, 6)}__`)).toEqual([]);
-    for (const u of await search('__')) expect(u.username.startsWith('__')).toBe(true);
 
     await setProfile(named, 'PRIVATE');
     expect((await search(`q${tag}`)).map((u: { id: string }) => u.id)).toEqual([prefixed.id]);

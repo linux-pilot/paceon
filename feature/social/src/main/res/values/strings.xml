@@ -1,9 +1,5 @@
 <resources>
-    <string name="retry">Retry</string>
-    <string name="cancel">Cancel</string>
-    <string name="delete">Delete</string>
     <string name="show_more">Show more</string>
-    <string name="sign_in">Sign in</string>
     <string name="at_username">\@%1$s</string>
 
     <string name="feed_signed_out_title">Your feed</string>
@@ -31,15 +27,9 @@
 
     <string name="follow">Follow</string>
     <string name="follow_requested">Requested</string>
-    <string name="following">Following</string>
     <string name="unfollow">Unfollow</string>
     <string name="unfollow_title">Unfollow?</string>
     <string name="follows_you">Follows you</string>
-    <plurals name="follower_count">
-        <item quantity="one">%d follower</item>
-        <item quantity="other">%d followers</item>
-    </plurals>
-    <string name="following_count">%d following</string>
     <string name="profile_restricted">This profile is private. Follow to ask for access to their activities.</string>
     <string name="profile_restricted_pending">Your follow request is waiting for an answer.</string>
     <string name="profile_activities_empty_title">No activities</string>

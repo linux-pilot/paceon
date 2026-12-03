@@ -22,7 +22,6 @@ import javax.inject.Inject
 /** Any user's activity as the server shows it to the caller (one's own included). */
 @Serializable data class RemoteActivityRoute(val activityId: String)
 
-/** Followers of [userId], or the users they follow. */
 @Serializable data class UserListRoute(val userId: String, val following: Boolean)
 
 @Serializable data object SearchRoute

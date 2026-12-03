@@ -32,6 +32,9 @@ fun haversineM(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
     return 2 * EARTH_RADIUS_M * asin(sqrt(min(1.0, a)))
 }
 
+/** [dtMs] when a step of [d] meters in that time is movement, otherwise 0 (standing still). */
+internal fun movingMs(d: Double, dtMs: Long): Long = if (dtMs > 0 && d * 1000 / dtMs >= MOVING_SPEED_MPS) dtMs else 0
+
 /** Units SI. Null metrics could not be measured from the track (no altitude, too short for max speed). */
 data class TrackStats(
     val distanceM: Double,
@@ -40,7 +43,10 @@ data class TrackStats(
     val elevGainM: Double?,
     val elevLossM: Double?,
     val maxSpeedMps: Double?,
-)
+) {
+    /** Null when the track never moved (a single fix, or standing still): nothing was measured. */
+    val measuredDistanceM: Double? get() = distanceM.takeIf { it > 0 }
+}
 
 /**
  * Statistics of a track whose points are in time order. Distance, moving time, max speed and
@@ -49,7 +55,7 @@ data class TrackStats(
 fun computeStats(points: List<TrackPoint>): TrackStats {
     if (points.isEmpty()) return TrackStats(0.0, 0, 0, null, null, null)
     var distance = 0.0
-    var movingMs = 0L
+    var movingTotalMs = 0L
     var maxSpeed: Double? = null
     var gain = 0.0
     var loss = 0.0
@@ -62,8 +68,7 @@ fun computeStats(points: List<TrackPoint>): TrackStats {
             val b = segment[i]
             val d = haversineM(a.lat, a.lon, b.lat, b.lon)
             cumulative[i] = cumulative[i - 1] + d
-            val dtMs = b.time - a.time
-            if (dtMs > 0 && d * 1000 / dtMs >= MOVING_SPEED_MPS) movingMs += dtMs
+            movingTotalMs += movingMs(d, b.time - a.time)
         }
         distance += cumulative.last()
 
@@ -88,7 +93,7 @@ fun computeStats(points: List<TrackPoint>): TrackStats {
 
     return TrackStats(
         distanceM = distance,
-        movingTimeS = movingMs / 1000,
+        movingTimeS = movingTotalMs / 1000,
         elapsedTimeS = (points.last().time - points.first().time) / 1000,
         elevGainM = gain.takeIf { hasElevation },
         elevLossM = loss.takeIf { hasElevation },
@@ -97,7 +102,18 @@ fun computeStats(points: List<TrackPoint>): TrackStats {
 }
 
 /** Standard best-effort distances; the half marathon is rounded up so an effort always covers it. */
-val BEST_EFFORT_DISTANCES_M = listOf(1_000, 5_000, 10_000, 21_098, 42_195)
+enum class BestEffort(val distanceM: Int) {
+    KM_1(1_000),
+    KM_5(5_000),
+    KM_10(10_000),
+    HALF_MARATHON(21_098),
+    MARATHON(42_195),
+    ;
+
+    companion object {
+        fun ofDistance(distanceM: Int): BestEffort? = entries.firstOrNull { it.distanceM == distanceM }
+    }
+}
 
 /**
  * Fastest elapsed time (ms) between two fixes covering each of [distancesM]; distances the track is
@@ -125,6 +141,24 @@ fun bestEffortsMs(points: List<TrackPoint>, distancesM: List<Int>): Map<Int, Lon
         result[distance] = best
     }
     return result
+}
+
+/**
+ * [points] renumbered so that a new segment starts wherever the file starts one and wherever a step is faster
+ * than [maxSpeedMps]. A GPS spike in an imported file (out and back) then adds no distance, as the speed cap of
+ * [RecordingTrack] keeps it out while recording. Every point is kept; steps shorter than [MIN_STEP_M] never
+ * split, so fixes stamped in the same second (FIT has 1 s resolution) stay together.
+ */
+fun splitImplausibleJumps(points: List<TrackPoint>, maxSpeedMps: Double): List<TrackPoint> {
+    var segment = 0
+    return points.mapIndexed { i, p ->
+        if (i > 0) {
+            val previous = points[i - 1]
+            val d = haversineM(previous.lat, previous.lon, p.lat, p.lon)
+            if (p.segment != previous.segment || (d >= MIN_STEP_M && d * 1000 > maxSpeedMps * (p.time - previous.time))) segment++
+        }
+        p.copy(segment = segment)
+    }
 }
 
 private fun segments(points: List<TrackPoint>): List<List<TrackPoint>> {

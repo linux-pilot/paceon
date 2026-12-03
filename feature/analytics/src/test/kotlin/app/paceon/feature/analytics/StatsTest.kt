@@ -1,5 +1,6 @@
 package app.paceon.feature.analytics
 
+import app.paceon.core.common.BestEffort
 import app.paceon.core.data.totals
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.BestEffortEntity
@@ -62,7 +63,6 @@ class StatsTest {
         ).totals()
 
         assertEquals(2, totals.count)
-        assertEquals(1_500L, totals.distanceTimeS)
         assertEquals(5_000.0 / 1_500, totals.averageSpeedMps!!, 1e-9)
     }
 
@@ -86,12 +86,12 @@ class StatsTest {
 
         val records = records(activities, efforts, ActivityType.RUN)
 
-        assertEquals("long", records.longest?.id)
-        assertEquals("long", records.mostElevation?.id)
-        assertEquals("40 m/s is beyond a runner's speed", "fast", records.fastest?.id)
+        assertEquals("long", records.longest?.activity?.id)
+        assertEquals("long", records.mostElevation?.activity?.id)
+        assertEquals("40 m/s is beyond a runner's speed", "fast", records.fastest?.activity?.id)
         assertEquals(
-            listOf(1_000 to "fast", 5_000 to "fast"),
-            records.efforts.map { it.distanceM to it.activity.id },
+            listOf(BestEffort.KM_1 to "fast", BestEffort.KM_5 to "fast"),
+            records.efforts.map { it.distance to it.activity.id },
         )
     }
 }

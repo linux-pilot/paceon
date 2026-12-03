@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -21,8 +20,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,17 +39,15 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import app.paceon.core.common.io.TrackFormat
 import app.paceon.core.data.ActivityRepository
-import app.paceon.core.data.SettingsRepository
-import app.paceon.core.data.formatDateTime
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.GymSetEntity
-import app.paceon.core.designsystem.R as DesignR
 import app.paceon.core.designsystem.ActivityStatRow
-import app.paceon.core.designsystem.GymSetRow
-import app.paceon.core.designsystem.Section
-import app.paceon.core.designsystem.labelRes
-import app.paceon.core.model.ActivitySource
+import app.paceon.core.designsystem.BackTopBar
+import app.paceon.core.designsystem.DeleteDialog
+import app.paceon.core.designsystem.GymSetsSection
+import app.paceon.core.designsystem.activityOverline
 import app.paceon.core.maps.RouteMap
+import app.paceon.core.model.ActivitySource
 import app.paceon.core.model.TrackPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
@@ -63,6 +58,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.IOException
 import javax.inject.Inject
+import app.paceon.core.designsystem.R as DesignR
 
 internal enum class DetailEvent { DELETED, EXPORTED, EXPORT_FAILED }
 
@@ -70,7 +66,6 @@ internal enum class DetailEvent { DELETED, EXPORTED, EXPORT_FAILED }
 internal class ActivityDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: ActivityRepository,
-    settings: SettingsRepository,
 ) : ViewModel() {
     val id = savedStateHandle.toRoute<ActivityDetailRoute>().id
 
@@ -80,8 +75,6 @@ internal class ActivityDetailViewModel @Inject constructor(
     val gymSets: StateFlow<List<GymSetEntity>> =
         repository.observeGymSets(id).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val mapStyleUrl: StateFlow<String?> = settings.mapStyleUrl.stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
     /** Loaded once: a stored track never changes. */
     var track by mutableStateOf<List<TrackPoint>>(emptyList())
         private set
@@ -90,7 +83,6 @@ internal class ActivityDetailViewModel @Inject constructor(
         viewModelScope.launch { track = repository.getTrack(id) }
     }
 
-    /** Results delivered once to whichever screen instance is showing (survives rotation). */
     private val eventChannel = Channel<DetailEvent>(Channel.BUFFERED)
     val events = eventChannel.receiveAsFlow()
 
@@ -128,7 +120,7 @@ internal fun ActivityDetailScreen(
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val exportDone = stringResource(R.string.export_done)
-    val exportFailed = stringResource(R.string.export_failed)
+    val exportFailed = stringResource(DesignR.string.export_failed)
     LaunchedEffect(viewModel) {
         viewModel.events.collect {
             when (it) {
@@ -147,24 +139,16 @@ internal fun ActivityDetailScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {},
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(painterResource(DesignR.drawable.ic_arrow_back), stringResource(DesignR.string.navigate_back))
+            BackTopBar("", onBack) {
+                if (activity != null) {
+                    IconButton(onClick = { onEdit(viewModel.id) }) {
+                        Icon(painterResource(R.drawable.ic_edit), stringResource(R.string.edit))
                     }
-                },
-                actions = {
-                    if (activity != null) {
-                        IconButton(onClick = { onEdit(viewModel.id) }) {
-                            Icon(painterResource(R.drawable.ic_edit), stringResource(R.string.edit))
-                        }
-                        IconButton(onClick = { confirmDelete = true }) {
-                            Icon(painterResource(DesignR.drawable.ic_delete), stringResource(R.string.delete))
-                        }
+                    IconButton(onClick = { confirmDelete = true }) {
+                        Icon(painterResource(DesignR.drawable.ic_delete), stringResource(DesignR.string.delete))
                     }
-                },
-            )
+                }
+            }
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
@@ -176,18 +160,15 @@ internal fun ActivityDetailScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(a.title, style = MaterialTheme.typography.headlineSmall)
                     Text(
-                        "${stringResource(a.type.labelRes())} · ${formatDateTime(a.startTime, a.zoneId)}",
+                        activityOverline(a.type, a.startTime, a.zoneId),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 if (a.description.isNotBlank()) Text(a.description, style = MaterialTheme.typography.bodyLarge)
-                val styleUrl by viewModel.mapStyleUrl.collectAsStateWithLifecycle()
-                styleUrl?.takeIf { viewModel.track.isNotEmpty() }?.let {
-                    RouteMap(it, viewModel.track, Modifier.fillMaxWidth().height(260.dp))
-                }
-                ActivityStatRow(a.type, a.distanceM, a.movingTimeS, a.elapsedTimeS, a.maxSpeedMps, a.elevGainM, a.elevLossM)
-                if (gymSets.isNotEmpty()) GymSets(gymSets)
+                if (viewModel.track.isNotEmpty()) RouteMap(viewModel.track, Modifier.fillMaxWidth().height(260.dp))
+                ActivityStatRow(a)
+                GymSetsSection(gymSets)
                 if (viewModel.track.isNotEmpty()) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         exporters.forEach { (format, launcher) ->
@@ -209,27 +190,15 @@ internal fun ActivityDetailScreen(
     }
 
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(R.string.delete_title)) },
-            text = { Text(stringResource(R.string.delete_message)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    viewModel.delete()
-                }) { Text(stringResource(R.string.delete)) }
+        DeleteDialog(
+            title = stringResource(R.string.delete_title),
+            message = stringResource(R.string.delete_message),
+            onConfirm = {
+                confirmDelete = false
+                viewModel.delete()
             },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) }
-            },
+            onDismiss = { confirmDelete = false },
         )
-    }
-}
-
-@Composable
-private fun GymSets(sets: List<GymSetEntity>) {
-    Section(stringResource(DesignR.string.gym_sets)) {
-        sets.forEach { GymSetRow(it.exercise, it.reps, it.weightKg) }
     }
 }
 

@@ -30,6 +30,8 @@ import app.paceon.core.data.PASSWORD_LENGTH
 import app.paceon.core.data.USERNAME_REGEX
 import app.paceon.core.network.ACCESS_LOCAL_NETWORK
 import kotlinx.serialization.Serializable
+import app.paceon.core.data.R as DataR
+import app.paceon.core.designsystem.R as DesignR
 
 /** Sign in, registration and password reset; pushed on top of the calling screen. */
 @Serializable data object AuthGraph
@@ -91,7 +93,7 @@ internal fun SignInScreen(
             null, KeyboardType.Uri, ImeAction.Next, hint = stringResource(R.string.server_url_hint),
         )
         AuthTextField(email, { email = it }, stringResource(R.string.email), ContentType.EmailAddress, KeyboardType.Email, ImeAction.Next)
-        AuthTextField(password, { password = it }, stringResource(R.string.password), ContentType.Password, KeyboardType.Password, ImeAction.Done, onDone = submit)
+        AuthTextField(password, { password = it }, stringResource(DesignR.string.password), ContentType.Password, KeyboardType.Password, ImeAction.Done, onDone = submit)
         ErrorMessage(viewModel.error)
         if (viewModel.error?.error == AccountError.EMAIL_NOT_VERIFIED) {
             if (viewModel.resent) {
@@ -102,7 +104,7 @@ internal fun SignInScreen(
                 }
             }
         }
-        SubmitButton(stringResource(R.string.sign_in), viewModel.busy, canSubmit, submit)
+        SubmitButton(stringResource(DesignR.string.sign_in), viewModel.busy, canSubmit, submit)
         TextButton(onClick = { viewModel.useServer(serverUrl, AuthStep.REGISTER) }, enabled = serverUrl.isNotBlank() && !viewModel.busy) {
             Text(stringResource(R.string.create_account))
         }
@@ -137,13 +139,13 @@ internal fun RegisterScreen(onBack: () -> Unit, viewModel: AuthViewModel = hiltV
             return@AuthScaffold
         }
         AuthTextField(
-            username, { username = it }, stringResource(R.string.username), ContentType.NewUsername, KeyboardType.Ascii, ImeAction.Next,
-            error = stringResource(R.string.username_rule).takeIf { username.isNotEmpty() && !usernameValid },
-            hint = stringResource(R.string.username_rule),
+            username, { username = it }, stringResource(DesignR.string.username), ContentType.NewUsername, KeyboardType.Ascii, ImeAction.Next,
+            error = stringResource(DataR.string.username_rule).takeIf { username.isNotEmpty() && !usernameValid },
+            hint = stringResource(DataR.string.username_rule),
         )
         AuthTextField(email, { email = it }, stringResource(R.string.email), ContentType.EmailAddress, KeyboardType.Email, ImeAction.Next)
         AuthTextField(
-            password, { password = it }, stringResource(R.string.password), ContentType.NewPassword, KeyboardType.Password, ImeAction.Done,
+            password, { password = it }, stringResource(DesignR.string.password), ContentType.NewPassword, KeyboardType.Password, ImeAction.Done,
             onDone = submit,
             error = stringResource(R.string.password_rule, PASSWORD_LENGTH.first, PASSWORD_LENGTH.last).takeIf { password.isNotEmpty() && !passwordValid },
             hint = stringResource(R.string.password_rule, PASSWORD_LENGTH.first, PASSWORD_LENGTH.last),

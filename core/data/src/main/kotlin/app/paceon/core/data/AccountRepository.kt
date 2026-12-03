@@ -13,8 +13,6 @@ import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.scale
 import app.paceon.core.network.ACCESS_LOCAL_NETWORK
-import app.paceon.core.network.isLocalNetworkHost
-import app.paceon.core.model.Visibility
 import app.paceon.core.network.ApiErrorCode
 import app.paceon.core.network.EmailRequest
 import app.paceon.core.network.LoginRequest
@@ -29,13 +27,14 @@ import app.paceon.core.network.Session
 import app.paceon.core.network.TokenStore
 import app.paceon.core.network.UpdateMeRequest
 import app.paceon.core.network.apiError
+import app.paceon.core.network.isLocalNetworkHost
 import app.paceon.core.network.parseServerUrl
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
@@ -89,17 +88,21 @@ fun AccountError.messageRes(): Int = when (this) {
     else -> R.string.error_server
 }
 
-/** [message] is the server's text when it sent one (shown for [AccountError.VALIDATION]). */
-class AccountException(val error: AccountError, message: String? = null, cause: Throwable? = null) : Exception(message, cause)
+/** [message] is the server's text when it sent one. */
+class AccountException(val error: AccountError, message: String? = null, cause: Throwable? = null) : Exception(message, cause) {
+    /** What the user reads: the server's own words for a rejected input, otherwise [messageRes]. */
+    fun describe(context: Context): String = message?.takeIf { error == AccountError.VALIDATION } ?: context.getString(error.messageRes())
+}
 
 /** Account, profile and privacy settings on the user's Paceon server. Every call throws [AccountException]. */
 @Singleton
-class AccountRepository @Inject constructor(
+class AccountRepository @Inject internal constructor(
     @param:ApplicationContext private val context: Context,
     private val api: PaceonApi,
     private val tokenStore: TokenStore,
     private val syncManager: SyncManager,
     private val settings: SettingsRepository,
+    private val photos: PhotoCache,
 ) {
     val session: StateFlow<Session?> = tokenStore.session
 
@@ -177,14 +180,16 @@ class AccountRepository @Inject constructor(
             }
         }
         serverCall { api.uploadPhoto(jpeg.toRequestBody("image/jpeg".toMediaType())) }
+        forgetOwnPhoto()
     }
 
-    suspend fun deletePhoto() = serverCall { api.deletePhoto() }
+    suspend fun deletePhoto() {
+        serverCall { api.deletePhoto() }
+        forgetOwnPhoto()
+    }
 
-    /** The signed-in user's photo, or null when there is none. */
-    suspend fun photo(): ByteArray? {
-        val userId = session.value?.userId ?: return null
-        return serverCall { photoOrNull(api, userId) }
+    private fun forgetOwnPhoto() {
+        session.value?.let { photos.forget(it.userId) }
     }
 
     suspend fun privacyZones(): List<PrivacyZoneDto> = serverCall { api.privacyZones() }
@@ -220,7 +225,7 @@ class AccountRepository @Inject constructor(
 
     private suspend fun signOutLocally() = withContext(NonCancellable) {
         tokenStore.clear()
-        settings.setDefaultActivityVisibility(Visibility.PRIVATE)
+        settings.setDefaultActivityVisibility(null)
         syncManager.onLoggedOut()
     }
 
@@ -247,13 +252,6 @@ class AccountRepository @Inject constructor(
     }
 
     private fun openImage(uri: Uri) = context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open $uri")
-}
-
-/** A user's photo bytes, or null when there is none or it is not visible. */
-internal suspend fun photoOrNull(api: PaceonApi, userId: String): ByteArray? = try {
-    api.photo(userId).use { withContext(Dispatchers.IO) { it.bytes() } }
-} catch (e: HttpException) {
-    if (e.code() == 404) null else throw e
 }
 
 /** Runs a server request, turning every failure into an [AccountException]. */

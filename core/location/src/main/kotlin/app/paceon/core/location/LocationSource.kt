@@ -11,7 +11,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.location.LocationListenerCompat
 import androidx.core.location.LocationManagerCompat
 import androidx.core.location.LocationRequestCompat
-import app.paceon.core.common.MAX_FIX_ACCURACY_M
+import app.paceon.core.common.isAccurate
 import app.paceon.core.model.TrackPoint
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +19,10 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -41,7 +44,7 @@ sealed interface LocationEvent {
         val status: GpsStatus
             get() = when {
                 !fromGps -> GpsStatus.NETWORK
-                (point.hAccuracy ?: Float.MAX_VALUE) <= MAX_FIX_ACCURACY_M -> GpsStatus.GOOD
+                point.isAccurate -> GpsStatus.GOOD
                 else -> GpsStatus.POOR
             }
     }
@@ -134,6 +137,15 @@ open class LocationSource @Inject constructor(@param:ApplicationContext private 
             LocationManagerCompat.removeUpdates(manager, gpsListener)
             setNetwork(false)
         }
+    }
+
+    /** The first fix within [maxAccuracyM]; null after [timeoutMs] or without precise permission. */
+    suspend fun accurateFix(maxAccuracyM: Float, timeoutMs: Long): TrackPoint? = try {
+        withTimeoutOrNull(timeoutMs) {
+            updates(1_000).filterIsInstance<LocationEvent.Fix>().first { (it.point.hAccuracy ?: Float.MAX_VALUE) <= maxAccuracyM }.point
+        }
+    } catch (_: SecurityException) {
+        null
     }
 }
 

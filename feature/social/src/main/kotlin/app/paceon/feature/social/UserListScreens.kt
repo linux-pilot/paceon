@@ -23,10 +23,13 @@ import androidx.navigation.toRoute
 import app.paceon.core.data.AccountException
 import app.paceon.core.data.SocialRepository
 import app.paceon.core.designsystem.BackTopBar
+import app.paceon.core.designsystem.NoticeEffect
 import app.paceon.core.network.UserSummary
+import app.paceon.core.network.name
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import app.paceon.core.designsystem.R as DesignR
 
 @HiltViewModel
 internal class UserListViewModel @Inject constructor(
@@ -36,7 +39,6 @@ internal class UserListViewModel @Inject constructor(
     private val route = savedStateHandle.toRoute<UserListRoute>()
     val following = route.following
 
-    /** One's own followers can be removed. */
     val canRemove = !following && route.userId == social.session.value?.userId
     val users = Paged(viewModelScope, key = { it.id }) {
         if (following) social.following(route.userId, it) else social.followers(route.userId, it)
@@ -64,19 +66,17 @@ internal class UserListViewModel @Inject constructor(
     }
 }
 
-/** Followers or following of a user. */
 @Composable
 internal fun UserListScreen(onBack: () -> Unit, onOpenUser: (String) -> Unit, viewModel: UserListViewModel = hiltViewModel()) {
     val snackbar = remember { SnackbarHostState() }
     var confirmRemove by remember { mutableStateOf<UserSummary?>(null) }
-    NoticeEffect(viewModel.notice, snackbar, viewModel::noticeShown)
+    NoticeEffect(viewModel.notice?.text(), snackbar, viewModel::noticeShown)
     Scaffold(
         topBar = { BackTopBar(stringResource(if (viewModel.following) R.string.following_title else R.string.followers_title), onBack) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         PagedList(
             viewModel.users,
-            key = { it.id },
             emptyTitle = stringResource(if (viewModel.following) R.string.following_empty_title else R.string.followers_empty_title),
             emptyMessage = stringResource(R.string.users_empty_message),
             modifier = Modifier.padding(padding),
@@ -103,7 +103,7 @@ internal fun UserListScreen(onBack: () -> Unit, onOpenUser: (String) -> Unit, vi
                     viewModel.remove(user)
                 }) { Text(stringResource(R.string.remove_follower)) }
             },
-            dismissButton = { TextButton(onClick = { confirmRemove = null }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = { confirmRemove = null }) { Text(stringResource(DesignR.string.cancel)) } },
         )
     }
 }
@@ -140,14 +140,13 @@ internal class FollowRequestsViewModel @Inject constructor(private val social: S
 @Composable
 internal fun FollowRequestsScreen(onBack: () -> Unit, onOpenUser: (String) -> Unit, viewModel: FollowRequestsViewModel = hiltViewModel()) {
     val snackbar = remember { SnackbarHostState() }
-    NoticeEffect(viewModel.notice, snackbar, viewModel::noticeShown)
+    NoticeEffect(viewModel.notice?.text(), snackbar, viewModel::noticeShown)
     Scaffold(
         topBar = { BackTopBar(stringResource(R.string.follow_requests_title), onBack) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         PagedList(
             viewModel.requests,
-            key = { it.id },
             emptyTitle = stringResource(R.string.follow_requests_empty_title),
             emptyMessage = stringResource(R.string.follow_requests_empty_message),
             modifier = Modifier.padding(padding),

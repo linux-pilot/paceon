@@ -52,7 +52,7 @@ class AccountSwitchTest {
         .create(PaceonApi::class.java)
     private val sync = CountingSync()
 
-    private fun repository(tokens: TokenStore) = AccountRepository(context, api, tokens, sync, SettingsRepository(context))
+    private fun repository(tokens: TokenStore) = AccountRepository(context, api, tokens, sync, SettingsRepository(context), PhotoCache(api, tokens))
 
     @After
     fun tearDown() {
@@ -98,6 +98,7 @@ class AccountSwitchTest {
 
 private class CountingSync : SyncManager {
     override val status = MutableStateFlow(SyncStatus())
+    override fun start() = Unit
     var accountChanges = 0
     override fun requestSync() = Unit
     override suspend fun onLoggedOut() = Unit

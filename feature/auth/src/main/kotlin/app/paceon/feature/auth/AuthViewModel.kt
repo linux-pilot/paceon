@@ -35,7 +35,6 @@ internal class AuthViewModel @Inject constructor(private val account: AccountRep
     var done by mutableStateOf(false)
         private set
 
-    /** A verification mail was re-sent. */
     var resent by mutableStateOf(false)
         private set
 

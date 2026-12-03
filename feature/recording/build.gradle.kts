@@ -10,6 +10,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:common"))
     implementation(project(":core:location"))
     implementation(project(":core:maps"))
     implementation(libs.androidx.activity.compose)

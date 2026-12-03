@@ -4,7 +4,10 @@ import app.paceon.core.model.TrackPoint
 import kotlin.math.max
 
 /** Fixes worse than this horizontal accuracy are dropped. */
-const val MAX_FIX_ACCURACY_M = 20f
+private const val MAX_FIX_ACCURACY_M = 20f
+
+/** Accurate enough to record: fixes without an accuracy are not. */
+val TrackPoint.isAccurate: Boolean get() = (hAccuracy ?: Float.MAX_VALUE) <= MAX_FIX_ACCURACY_M
 
 /** Steps shorter than this (or than half the fix accuracy) are GPS jitter while standing still. */
 internal const val MIN_STEP_M = 3.0
@@ -14,8 +17,8 @@ internal const val MAX_CONSECUTIVE_JUMPS = 5
 
 /**
  * Live GPS point pipeline. Each fix passes: accuracy filter → monotonic timestamp → jitter filter →
- * speed sanity cap. Distance and moving time follow the same rules as [computeStats], so live
- * values match the statistics computed when the activity is saved.
+ * speed sanity cap. Distance and moving time use [haversineM] and [movingMs] like [computeStats], so
+ * live values match the statistics computed when the activity is saved.
  *
  * @param maxSpeedMps fastest plausible speed for the activity type; faster steps are GPS jumps
  * @param restored points already stored for this recording (after process death); recording
@@ -48,8 +51,7 @@ class RecordingTrack(private val maxSpeedMps: Double, restored: List<TrackPoint>
 
     /** Returns the fix as a point to store (with its segment), or null when it is rejected. */
     fun add(fix: TrackPoint): TrackPoint? {
-        val accuracy = fix.hAccuracy ?: return null
-        if (accuracy > MAX_FIX_ACCURACY_M) return null
+        val accuracy = fix.hAccuracy?.takeIf { fix.isAccurate } ?: return null
         val previousFix = lastFixTime
         if (previousFix != null && fix.time <= previousFix) return null
         lastFixTime = fix.time
@@ -69,7 +71,7 @@ class RecordingTrack(private val maxSpeedMps: Double, restored: List<TrackPoint>
             return if (++jumps < MAX_CONSECUTIVE_JUMPS) null else accept(fix, segment = last.segment + 1)
         }
         distanceM += d
-        if (d * 1000 / dtMs >= MOVING_SPEED_MPS) movingTimeMs += dtMs
+        movingTimeMs += movingMs(d, dtMs)
         return accept(fix, segment = last.segment)
     }
 

@@ -6,6 +6,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import app.paceon.core.model.ActivitySource
 import app.paceon.core.model.ActivityType
+import app.paceon.core.model.MeasuredActivity
 import app.paceon.core.model.Visibility
 
 /**
@@ -18,17 +19,17 @@ import app.paceon.core.model.Visibility
 data class ActivityEntity(
     /** Device-generated UUID so later sync can dedupe by id. */
     @PrimaryKey val id: String,
-    val type: ActivityType,
+    override val type: ActivityType,
     val title: String,
     val description: String = "",
     @ColumnInfo(name = "start_time") val startTime: Long,
     @ColumnInfo(name = "zone_id") val zoneId: String,
-    @ColumnInfo(name = "distance_m") val distanceM: Double?,
-    @ColumnInfo(name = "moving_time_s") val movingTimeS: Long,
-    @ColumnInfo(name = "elapsed_time_s") val elapsedTimeS: Long,
-    @ColumnInfo(name = "elev_gain_m") val elevGainM: Double?,
-    @ColumnInfo(name = "elev_loss_m") val elevLossM: Double?,
-    @ColumnInfo(name = "max_speed_mps") val maxSpeedMps: Double?,
+    @ColumnInfo(name = "distance_m") override val distanceM: Double?,
+    @ColumnInfo(name = "moving_time_s") override val movingTimeS: Long,
+    @ColumnInfo(name = "elapsed_time_s") override val elapsedTimeS: Long,
+    @ColumnInfo(name = "elev_gain_m") override val elevGainM: Double?,
+    @ColumnInfo(name = "elev_loss_m") override val elevLossM: Double?,
+    @ColumnInfo(name = "max_speed_mps") override val maxSpeedMps: Double?,
     val visibility: Visibility,
     val source: ActivitySource,
     @ColumnInfo(name = "created_at") val createdAt: Long,
@@ -39,4 +40,4 @@ data class ActivityEntity(
     @ColumnInfo(name = "remote_version") val remoteVersion: Long? = null,
     /** A local change the server has not acknowledged yet. */
     @ColumnInfo(defaultValue = "1") val dirty: Boolean = true,
-)
+) : MeasuredActivity

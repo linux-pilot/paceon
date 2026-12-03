@@ -1,14 +1,13 @@
 package app.paceon.core.data
 
-import android.util.LruCache
 import app.paceon.core.model.TrackPoint
 import app.paceon.core.network.CommentDto
 import app.paceon.core.network.FeedItem
 import app.paceon.core.network.FollowStatus
 import app.paceon.core.network.NewComment
 import app.paceon.core.network.NotificationDto
-import app.paceon.core.network.Page
 import app.paceon.core.network.PaceonApi
+import app.paceon.core.network.Page
 import app.paceon.core.network.PublicUser
 import app.paceon.core.network.Session
 import app.paceon.core.network.TokenStore
@@ -18,23 +17,20 @@ import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private const val AVATAR_CACHE_BYTES = 4 * 1024 * 1024
-
 /**
  * Follows, feed, kudos, comments and notifications on the user's Paceon server. Online only: nothing
  * is stored locally. Every call throws [AccountException]; the server enforces all privacy rules.
  */
 @Singleton
-class SocialRepository @Inject constructor(private val api: PaceonApi, tokenStore: TokenStore) {
+class SocialRepository @Inject internal constructor(
+    private val api: PaceonApi,
+    tokenStore: TokenStore,
+    private val photos: PhotoCache,
+) {
     val session: StateFlow<Session?> = tokenStore.session
 
     /** The signed-in account's id; emits only once the stored session is loaded. */
     val userId: Flow<String?> = tokenStore.userId
-
-    private val avatars = object : LruCache<String, ByteArray>(AVATAR_CACHE_BYTES) {
-        override fun sizeOf(key: String, value: ByteArray) = value.size
-    }
-    private var avatarsOwner: String? = null
 
     suspend fun search(query: String): List<UserSummary> = serverCall { api.searchUsers(query.trim()).items }
 
@@ -84,17 +80,6 @@ class SocialRepository @Inject constructor(private val api: PaceonApi, tokenStor
     /** Another user's track comes filtered by the server (start/finish radius, privacy zones). */
     suspend fun track(activityId: String): List<TrackPoint> = serverCall { api.track(activityId).map { it.toModel() } }
 
-    /** Photo bytes, or null when the user has none or it is not visible. Cached per signed-in account. */
-    suspend fun avatar(userId: String): ByteArray? {
-        val owner = session.value?.userId
-        // Visibility depends on who asks: another account must not see this account's cached photos.
-        if (owner != avatarsOwner) avatars.evictAll().also { avatarsOwner = owner }
-        avatars.get(userId)?.let { return it }
-        return serverCall { photoOrNull(api, userId) }?.also { avatars.put(userId, it) }
-    }
-
-    /** Drops a cached photo, e.g. one's own after changing it. */
-    fun forgetAvatar(userId: String) {
-        avatars.remove(userId)
-    }
+    /** Photo bytes, or null when the user has none or it is not visible. */
+    suspend fun avatar(userId: String): ByteArray? = photos.get(userId)
 }

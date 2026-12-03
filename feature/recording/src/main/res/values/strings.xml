@@ -20,21 +20,13 @@
     <string name="finish">Finish</string>
 
     <string name="record_time">Time</string>
-    <string name="stat_distance">Distance</string>
-    <string name="stat_pace">Pace</string>
-    <string name="stat_avg_pace">Avg pace</string>
-    <string name="stat_speed">Speed</string>
-    <string name="stat_avg_speed">Avg speed</string>
-    <string name="no_value">–</string>
 
     <string name="finish_title">Finish activity?</string>
     <string name="finish_message">Save the activity, or discard the recording.</string>
-    <string name="save">Save</string>
     <string name="discard">Discard</string>
     <string name="keep_recording">Keep recording</string>
     <string name="discard_title">Discard recording?</string>
     <string name="discard_message">The GPS track and statistics of this recording will be deleted.</string>
-    <string name="cancel">Cancel</string>
 
     <string name="title_morning">Morning %1$s</string>
     <string name="title_afternoon">Afternoon %1$s</string>

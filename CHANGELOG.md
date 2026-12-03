@@ -5,6 +5,42 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed (structure)
+- Android: what an activity measured is one model concept (`MeasuredActivity` in core:model, implemented by the
+  database entity and the wire DTO). Which metrics count for a type, "0 m is no measurement" and average speed are
+  defined there; tracks store 0 m as no distance through `TrackStats.measuredDistanceM`. Pace-or-speed formatting
+  lives in core:common, its labels, the "type · date" line and week starts in core:designsystem.
+- Android: shared screen parts (error and loading states, avatars, chips, notices, delete dialogs, gym sets) come
+  from core:designsystem; the activity and plan forms share their field helpers. Duplicated string resources that
+  Android silently merged across modules exist once.
+- Android: maps take the user's map style from one place (set by the app), the map URL rules live in
+  `SettingsRepository`, profile photos share one cache that changing one's own photo clears, and sync starts
+  explicitly at app start.
+- Backend: wire types and tables sit next to their feature (`*/…dto.ts`, `*/…entities.ts`, shared enums in
+  `domain.ts`); visibility rules live in `visibility.ts`; every cursor-paged list uses one `keysetPage` helper, and
+  page sizes are documented from the same numbers that are enforced.
+
+### Fixed (structure)
+- Android: Back from an activity opened on a user's profile reloads that card, as in the feed, so kudos and comments
+  given there show. An imported track that never moved is stored without a distance, like a recording, and a
+  distance of 0 m is no longer listed as "0.00 km" in the activity list and calendar. Error screens on user profiles
+  and remote activities are centred like the others.
+- Backend: only `PUT /activities/:id` gets the 50 MB body limit; other requests below it (kudos) keep 100 kB.
+  Malformed ids answer with the same 404 body as missing ones, and every 401 has the documented error shape.
+
+### Fixed (audit 10)
+- Sign-in: a token refresh that finishes after signing out and back in (possibly as another account) no longer
+  overwrites the new session's tokens or signs it out. Before, a slow refresh of account A could leave the app
+  showing account B while uploading into A.
+- Sync: a refresh that fails for a passing reason (server restart, rate limit) now fails the request like a network
+  error. Sync retries with backoff and screens say the server cannot be reached; before, this counted as a 401,
+  showed "Your session ended", and stopped sync until the next periodic run (up to 6 h).
+- Backend: `/auth/refresh` and `/auth/logout` are no longer rate limited. They take an unguessable token, and the
+  limit of 10 per minute per IP made phones sharing an IP (club Wi-Fi, carrier NAT) fail to refresh.
+- Import: a GPS spike in a GPX, TCX or FIT file no longer adds distance. A step faster than the activity type's
+  plausible speed starts a new segment, as the speed cap does while recording; the original file is kept as it was.
+  Before, one point 30 km off added about 60 km and could hold the "Longest" record.
+
 ### Fixed (audit 9)
 - Statistics: a recording that never moved (one GPS point, e.g. a treadmill run recorded as Run) is saved without
   a distance instead of 0 km, and a distance of 0 no longer counts in average pace and speed. Before, its whole

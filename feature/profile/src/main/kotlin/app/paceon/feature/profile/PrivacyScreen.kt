@@ -4,16 +4,11 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -30,8 +25,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -42,23 +37,22 @@ import app.paceon.core.data.AccountException
 import app.paceon.core.data.AccountRepository
 import app.paceon.core.data.HIDE_START_FINISH_CHOICES_M
 import app.paceon.core.data.PRIVACY_ZONE_RADII_M
-import app.paceon.core.designsystem.labelRes
 import app.paceon.core.designsystem.BackTopBar
-import app.paceon.core.designsystem.R as DesignR
+import app.paceon.core.designsystem.Chips
+import app.paceon.core.designsystem.ErrorState
+import app.paceon.core.designsystem.Loading
+import app.paceon.core.designsystem.NoticeEffect
 import app.paceon.core.designsystem.Section
-import app.paceon.core.location.LocationEvent
+import app.paceon.core.designsystem.VisibilityChips
 import app.paceon.core.location.LocationSource
-import app.paceon.core.model.Visibility
 import app.paceon.core.network.MeDto
 import app.paceon.core.network.PrivacyZoneDto
 import app.paceon.core.network.UpdateMeRequest
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.filterIsInstance
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 import javax.inject.Inject
+import app.paceon.core.designsystem.R as DesignR
 
 /** A zone centre must be known well within the smallest radius. */
 private const val ZONE_FIX_ACCURACY_M = 50f
@@ -115,12 +109,7 @@ internal class PrivacyViewModel @Inject constructor(
         act {
             locating = true
             val fix = try {
-                withTimeoutOrNull(ZONE_FIX_TIMEOUT_MS) {
-                    locationSource.updates(1_000).filterIsInstance<LocationEvent.Fix>()
-                        .first { (it.point.hAccuracy ?: Float.MAX_VALUE) <= ZONE_FIX_ACCURACY_M }
-                }
-            } catch (_: SecurityException) {
-                null
+                locationSource.accurateFix(ZONE_FIX_ACCURACY_M, ZONE_FIX_TIMEOUT_MS)
             } finally {
                 locating = false
             }
@@ -128,7 +117,7 @@ internal class PrivacyViewModel @Inject constructor(
                 notice = Notice(R.string.zone_no_fix)
                 return@act
             }
-            zones = zones + account.addPrivacyZone(fix.point.lat, fix.point.lon, radiusM)
+            zones = zones + account.addPrivacyZone(fix.lat, fix.lon, radiusM)
             notice = Notice(R.string.zone_added)
         }
     }
@@ -159,7 +148,7 @@ internal class PrivacyViewModel @Inject constructor(
 @Composable
 internal fun PrivacyScreen(onBack: () -> Unit, viewModel: PrivacyViewModel = hiltViewModel()) {
     val snackbar = remember { SnackbarHostState() }
-    NoticeEffect(viewModel.notice, snackbar, viewModel::noticeShown)
+    NoticeEffect(viewModel.notice?.text(), snackbar, viewModel::noticeShown)
 
     Scaffold(
         topBar = { BackTopBar(stringResource(R.string.privacy_title), onBack) },
@@ -168,41 +157,30 @@ internal fun PrivacyScreen(onBack: () -> Unit, viewModel: PrivacyViewModel = hil
         val me = viewModel.me
         val loadError = viewModel.loadError
         when {
-            loadError != null -> Column(
-                Modifier.padding(padding).fillMaxSize().padding(32.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(loadError.text(), style = MaterialTheme.typography.bodyLarge)
-                Button(onClick = viewModel::load) { Text(stringResource(R.string.retry)) }
-            }
-            me == null -> Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            loadError != null -> ErrorState(loadError.describe(LocalContext.current), viewModel::load, Modifier.padding(padding).fillMaxSize())
+            me == null -> Loading(Modifier.padding(padding))
             else -> Column(
                 Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(32.dp),
             ) {
                 Text(stringResource(R.string.privacy_intro), style = MaterialTheme.typography.bodyMedium)
                 Section(stringResource(R.string.profile_visibility)) {
-                    VisibilityChips(me.profileVisibility, !viewModel.busy) { viewModel.update(UpdateMeRequest(profileVisibility = it)) }
+                    VisibilityChips(me.profileVisibility, enabled = !viewModel.busy) { viewModel.update(UpdateMeRequest(profileVisibility = it)) }
                     Hint(stringResource(R.string.profile_visibility_hint))
                 }
                 Section(stringResource(R.string.default_activity_visibility)) {
-                    VisibilityChips(me.defaultActivityVisibility, !viewModel.busy) {
+                    VisibilityChips(me.defaultActivityVisibility, enabled = !viewModel.busy) {
                         viewModel.update(UpdateMeRequest(defaultActivityVisibility = it))
                     }
                     Hint(stringResource(R.string.default_activity_visibility_hint))
                 }
                 Section(stringResource(R.string.hide_start_finish)) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HIDE_START_FINISH_CHOICES_M.forEach { meters ->
-                            FilterChip(
-                                selected = me.hideStartFinishM == meters,
-                                onClick = { viewModel.update(UpdateMeRequest(hideStartFinishM = meters)) },
-                                enabled = !viewModel.busy,
-                                label = { Text(if (meters == 0) stringResource(R.string.hide_off) else stringResource(R.string.meters, meters)) },
-                            )
-                        }
-                    }
+                    Chips(
+                        HIDE_START_FINISH_CHOICES_M,
+                        me.hideStartFinishM,
+                        { meters -> if (meters == 0) stringResource(R.string.hide_off) else stringResource(R.string.meters, meters) },
+                        enabled = !viewModel.busy,
+                    ) { viewModel.update(UpdateMeRequest(hideStartFinishM = it)) }
                     Hint(stringResource(R.string.hide_start_finish_hint))
                 }
                 PrivacyZones(viewModel)
@@ -232,11 +210,7 @@ private fun PrivacyZones(viewModel: PrivacyViewModel) {
             )
         }
         Text(stringResource(R.string.zone_new_radius), style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PRIVACY_ZONE_RADII_M.forEach { meters ->
-                FilterChip(selected = radius == meters, onClick = { radius = meters }, label = { Text(stringResource(R.string.meters, meters)) })
-            }
-        }
+        Chips(PRIVACY_ZONE_RADII_M, radius, { stringResource(R.string.meters, it) }) { radius = it }
         OutlinedButton(
             onClick = {
                 if (viewModel.hasLocationPermission()) {
@@ -248,20 +222,6 @@ private fun PrivacyZones(viewModel: PrivacyViewModel) {
             enabled = !viewModel.busy,
         ) {
             Text(stringResource(if (viewModel.locating) R.string.zone_locating else R.string.zone_add_here))
-        }
-    }
-}
-
-@Composable
-private fun VisibilityChips(selected: Visibility, enabled: Boolean, onSelect: (Visibility) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Visibility.entries.forEach { visibility ->
-            FilterChip(
-                selected = selected == visibility,
-                onClick = { onSelect(visibility) },
-                enabled = enabled,
-                label = { Text(stringResource(visibility.labelRes())) },
-            )
         }
     }
 }

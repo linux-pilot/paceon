@@ -6,9 +6,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
-import app.paceon.core.data.SettingsRepository
 import app.paceon.core.location.GpsStatus
 import app.paceon.core.location.LocationEvent
 import app.paceon.core.location.LocationSource
@@ -29,14 +26,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.serialization.Serializable
 import javax.inject.Inject
-
-@Serializable data object RecordRoute
-
-fun NavGraphBuilder.recordScreen(onFinished: (activityId: String) -> Unit) {
-    composable<RecordRoute> { RecordScreen(onFinished) }
-}
 
 /** Location state shown before starting, so the user can wait for a good fix. */
 internal data class Preview(
@@ -49,16 +39,13 @@ internal data class Preview(
 internal class RecordViewModel @Inject constructor(
     private val recorder: Recorder,
     private val locationSource: LocationSource,
-    settings: SettingsRepository,
 ) : ViewModel() {
     val state: StateFlow<RecordingState> = recorder.state
-    val mapStyleUrl: StateFlow<String?> = settings.mapStyleUrl.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     var selectedType by mutableStateOf(ActivityType.RUN)
     var permissionGranted by mutableStateOf(locationSource.hasPrecisePermission())
         private set
 
-    /** The saved activity's id, delivered once to whichever screen instance is showing (survives rotation). */
     private val saved = Channel<String>(Channel.BUFFERED)
     val savedActivity = saved.receiveAsFlow()
 

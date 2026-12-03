@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { ActivitySource, ActivityType, Visibility } from '../entities.js';
+import { ActivitySource, ActivityType, Visibility } from '../domain.js';
 import { checkTrack, toGpx } from './track.js';
 
 const point = (time: number, extra: object = {}) => ({ time, lat: 52.5, lon: 13.4, segment: 0, ...extra });

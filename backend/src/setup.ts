@@ -4,7 +4,9 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
 import { JwtService } from '@nestjs/jwt';
 import express, { NextFunction, Request, Response } from 'express';
-import { apiError, bearerSubject } from './common.js';
+import { MAX_PHOTO_BYTES } from './account/account.dto.js';
+import { MAX_UPLOAD_BYTES } from './activities/activities.dto.js';
+import { API_PREFIX, apiError, bearerSubject, sendError, unauthorized } from './common.js';
 import { config } from './config.js';
 
 /** Everything main.ts and the e2e tests share. Create the app with `{ bodyParser: false }`. */
@@ -15,18 +17,19 @@ export function configureApp(app: NestExpressApplication): void {
   // Only authenticated activity PUTs reach the 50 MB parser, never inflated (a small gzip body could
   // otherwise expand to 50 MB of JSON before the auth guard runs). Everything else gets 100 kB.
   const jwt = app.get(JwtService);
-  const uploadJson = express.json({ limit: '50mb', inflate: false });
-  app.use('/api/v1/activities', (req: Request, res: Response, next: NextFunction) => {
-    if (req.method !== 'PUT') return next();
+  const uploadJson = express.json({ limit: MAX_UPLOAD_BYTES, inflate: false });
+  app.use(`/${API_PREFIX}/activities`, (req: Request, res: Response, next: NextFunction) => {
+    // PUT /activities/:id only: other PUTs below it (kudos) have no body worth 50 MB.
+    if (req.method !== 'PUT' || !/^\/[^/]+$/.test(req.path)) return next();
     if (bearerSubject(jwt, req.headers.authorization)) return uploadJson(req, res, next);
     // 401 before the body is read, so an expired token triggers the client's refresh instead of a 413.
-    res.status(401).json({ statusCode: 401, error: 'Unauthorized', message: 'Unauthorized' });
+    sendError(res, unauthorized());
   });
-  app.use('/api/v1/me/photo', express.raw({ type: 'image/jpeg', limit: '1mb' }));
+  app.use(`/${API_PREFIX}/me/photo`, express.raw({ type: 'image/jpeg', limit: MAX_PHOTO_BYTES }));
   app.use(express.json({ limit: '100kb' }));
   app.use(express.urlencoded({ extended: false, limit: '10kb' }));
   app.use(bodyParserErrors);
-  app.setGlobalPrefix('api/v1');
+  app.setGlobalPrefix(API_PREFIX);
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -53,7 +56,7 @@ export function openApiDocument(app: NestExpressApplication): OpenAPIObject {
 function bodyParserErrors(err: { status?: number; message?: string }, _req: Request, res: Response, next: NextFunction): void {
   const status = err.status ?? 500;
   if (status >= 500) return next(err);
-  res.status(status).json({ statusCode: status, error: STATUS_CODES[status], message: err.message, code: 'VALIDATION_FAILED' });
+  sendError(res, apiError(status, 'VALIDATION_FAILED', err.message ?? STATUS_CODES[status] ?? 'Invalid body'));
 }
 
 function flatten(errors: ValidationError[], path = ''): string[] {

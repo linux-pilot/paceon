@@ -36,16 +36,12 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import app.paceon.core.common.formatDistance
-import app.paceon.core.common.formatDuration
 import app.paceon.core.common.io.TrackFileException
 import app.paceon.core.data.ActivityRepository
-import app.paceon.core.data.formatDateTime
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.designsystem.EmptyState
-import app.paceon.core.designsystem.labelRes
-import app.paceon.core.model.Metric
-import app.paceon.core.model.metrics
+import app.paceon.core.designsystem.activityOverline
+import app.paceon.core.designsystem.summaryLine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.SharingStarted
@@ -78,11 +74,8 @@ internal class ActivityListViewModel @Inject constructor(private val repository:
         viewModelScope.launch {
             val result = try {
                 ImportResult.Imported(repository.importFile(uri, fallbackTitle))
-            } catch (e: TrackFileException) {
-                ImportResult.Failed(e.message)
-            } catch (e: IOException) {
-                ImportResult.Failed(e.message)
-            } catch (e: SecurityException) {
+            } catch (e: Exception) {
+                if (e !is TrackFileException && e !is IOException && e !is SecurityException) throw e
                 ImportResult.Failed(e.message)
             }
             importing = false
@@ -159,15 +152,10 @@ internal fun ActivityListScreen(
 
 @Composable
 private fun ActivityRow(activity: ActivityEntity, onClick: () -> Unit) {
-    val distance = activity.distanceM?.takeIf { Metric.DISTANCE in activity.type.metrics }
     ListItem(
-        overlineContent = {
-            Text("${stringResource(activity.type.labelRes())} · ${formatDateTime(activity.startTime, activity.zoneId)}")
-        },
+        overlineContent = { Text(activityOverline(activity.type, activity.startTime, activity.zoneId)) },
         headlineContent = { Text(activity.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = {
-            Text(listOfNotNull(distance?.let(::formatDistance), formatDuration(activity.movingTimeS)).joinToString(" · "))
-        },
+        supportingContent = { Text(activity.summaryLine()) },
         modifier = Modifier.clickable(onClick = onClick),
     )
 }

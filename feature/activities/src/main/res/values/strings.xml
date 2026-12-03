@@ -8,19 +8,12 @@
     <string name="import_failed">Import failed</string>
 
     <string name="edit">Edit</string>
-    <string name="delete">Delete</string>
-    <string name="cancel">Cancel</string>
     <string name="ok">OK</string>
-    <string name="save">Save</string>
     <string name="delete_title">Delete activity?</string>
     <string name="delete_message">This removes the activity and its GPS track from this device. It cannot be undone.</string>
     <string name="export_format">Export %1$s</string>
     <string name="export_done">File saved</string>
-    <string name="export_failed">Export failed</string>
     <string name="imported_note">Imported from a file. The original file is kept on this device.</string>
-
-    <string name="stat_distance">Distance</string>
-    <string name="stat_moving_time">Moving time</string>
 
     <string name="new_activity">New activity</string>
     <string name="edit_activity">Edit activity</string>
@@ -51,13 +44,8 @@
     <string name="previous">Previous</string>
     <string name="next">Next</string>
     <string name="calendar_day_empty">Nothing on this day</string>
-    <string name="stat_activities">Activities</string>
     <string name="stat_planned_done">Planned done</string>
     <string name="planned_done_value">%1$d / %2$d</string>
-    <plurals name="activity_count">
-        <item quantity="one">%d activity</item>
-        <item quantity="other">%d activities</item>
-    </plurals>
     <plurals name="planned_count">
         <item quantity="one">%d planned workout</item>
         <item quantity="other">%d planned workouts</item>

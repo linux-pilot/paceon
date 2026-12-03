@@ -28,8 +28,24 @@ val ActivityType.metrics: Set<Metric>
         ActivityType.GYM -> emptySet()
     }
 
+/** Pace types show time per distance, the others speed. */
+val ActivityType.usesPace: Boolean get() = Metric.PACE in metrics
+
+val ActivityType.hasPaceOrSpeed: Boolean get() = usesPace || Metric.SPEED in metrics
+
 /** Distance a pace refers to: swimmers use time per 100 m, everyone else time per km. */
 val ActivityType.paceDistanceM: Int get() = if (this == ActivityType.SWIM) 100 else 1000
+
+/** A gym workout is a list of exercise sets instead of a distance. */
+val ActivityType.hasSets: Boolean get() = this == ActivityType.GYM
+
+/** Outdoor types that can be recorded with GPS, with their default seconds between fixes (slower types need fewer). */
+val GPS_RECORDING_INTERVALS_S: Map<ActivityType, Int> = linkedMapOf(
+    ActivityType.RUN to 1,
+    ActivityType.RIDE to 1,
+    ActivityType.WALK to 2,
+    ActivityType.HIKE to 2,
+)
 
 /** Fastest plausible speed (m/s); anything faster is a GPS jump, not a performance. */
 val ActivityType.maxPlausibleSpeedMps: Double

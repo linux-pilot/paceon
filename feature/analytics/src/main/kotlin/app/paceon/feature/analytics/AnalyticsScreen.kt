@@ -4,12 +4,10 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -28,36 +26,43 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.paceon.core.common.BestEffort
 import app.paceon.core.common.formatDistance
 import app.paceon.core.common.formatDuration
 import app.paceon.core.common.formatElevation
+import app.paceon.core.common.formatPaceOrSpeed
 import app.paceon.core.common.formatSpeed
 import app.paceon.core.data.Totals
 import app.paceon.core.data.localDate
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.BestEffortEntity
 import app.paceon.core.designsystem.BarChart
+import app.paceon.core.designsystem.Chips
 import app.paceon.core.designsystem.EmptyState
+import app.paceon.core.designsystem.Section
 import app.paceon.core.designsystem.StatItem
 import app.paceon.core.designsystem.StatRow
-import app.paceon.core.designsystem.Section
+import app.paceon.core.designsystem.averageLabelRes
+import app.paceon.core.designsystem.currentLabelRes
 import app.paceon.core.designsystem.labelRes
+import app.paceon.core.designsystem.rememberWeekFields
 import app.paceon.core.model.ActivityType
 import app.paceon.core.model.Metric
+import app.paceon.core.model.hasPaceOrSpeed
 import app.paceon.core.model.metrics
 import app.paceon.core.model.paceDistanceM
+import app.paceon.core.model.usesPace
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.time.temporal.WeekFields
-import java.util.Locale
+import app.paceon.core.designsystem.R as DesignR
 
 private enum class ChartMetric { DISTANCE, TIME, ELEVATION, COUNT, PACE }
 
 private fun ChartMetric.availableFor(type: ActivityType): Boolean = when (this) {
     ChartMetric.DISTANCE -> Metric.DISTANCE in type.metrics
     ChartMetric.ELEVATION -> Metric.ELEVATION in type.metrics
-    ChartMetric.PACE -> Metric.PACE in type.metrics || Metric.SPEED in type.metrics
+    ChartMetric.PACE -> type.hasPaceOrSpeed
     ChartMetric.TIME, ChartMetric.COUNT -> true
 }
 
@@ -67,7 +72,7 @@ private fun ChartMetric.value(t: Totals, type: ActivityType): Double = when (thi
     ChartMetric.TIME -> t.movingTimeS.toDouble()
     ChartMetric.ELEVATION -> t.elevGainM
     ChartMetric.COUNT -> t.count.toDouble()
-    ChartMetric.PACE -> t.averageSpeedMps?.let { if (Metric.PACE in type.metrics) type.paceDistanceM / it else it } ?: 0.0
+    ChartMetric.PACE -> t.averageSpeedMps?.let { if (type.usesPace) type.paceDistanceM / it else it } ?: 0.0
 }
 
 private val Period.bucketCount: Int get() = if (this == Period.YEAR) 5 else 12
@@ -109,8 +114,9 @@ private fun AnalyticsContent(
     val metric = metricChoice.takeIf { it.availableFor(type) } ?: ChartMetric.TIME
 
     val today = LocalDate.now()
-    val buckets = remember(activities, type, period, today) {
-        activities.filter { it.type == type }.buckets(period, today, period.bucketCount, WeekFields.of(Locale.getDefault()))
+    val weekFields = rememberWeekFields()
+    val buckets = remember(activities, type, period, today, weekFields) {
+        activities.filter { it.type == type }.buckets(period, today, period.bucketCount, weekFields)
     }
     var selected by rememberSaveable(type, period) { mutableIntStateOf(buckets.lastIndex) }
     val records = remember(activities, efforts, type) { records(activities, efforts, type) }
@@ -147,25 +153,14 @@ private fun AnalyticsContent(
 }
 
 @Composable
-private fun <T> Chips(options: List<T>, selected: T, label: @Composable (T) -> String, onSelect: (T) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { option ->
-            FilterChip(selected = option == selected, onClick = { onSelect(option) }, label = { Text(label(option)) })
-        }
-    }
-}
-
-@Composable
 private fun BucketStats(totals: Totals, type: ActivityType) {
     val metrics = type.metrics
     StatRow {
-        StatItem(R.string.stat_activities, totals.count.toString())
-        if (Metric.DISTANCE in metrics) StatItem(R.string.stat_distance, formatDistance(totals.distanceM))
-        StatItem(R.string.stat_time, formatDuration(totals.movingTimeS))
-        if (Metric.ELEVATION in metrics) StatItem(R.string.stat_elevation, formatElevation(totals.elevGainM))
-        totals.averageSpeedMps?.let { averageText(it, type) }?.let {
-            StatItem(if (Metric.PACE in metrics) R.string.stat_avg_pace else R.string.stat_avg_speed, it)
-        }
+        StatItem(DesignR.string.stat_activities, totals.count.toString())
+        if (Metric.DISTANCE in metrics) StatItem(DesignR.string.stat_distance, formatDistance(totals.distanceM))
+        StatItem(DesignR.string.stat_moving_time, formatDuration(totals.movingTimeS))
+        if (Metric.ELEVATION in metrics) StatItem(DesignR.string.stat_elev_gain, formatElevation(totals.elevGainM))
+        totals.averageSpeedMps?.let(type::formatPaceOrSpeed)?.let { StatItem(type.averageLabelRes(), it) }
     }
 }
 
@@ -180,11 +175,11 @@ private fun RecordsSection(records: Records, onOpenActivity: (String) -> Unit) {
             )
         }
         Column {
-            records.longest?.let { RecordRow(R.string.record_longest, formatDistance(it.distanceM!!), it, onOpenActivity) }
-            records.mostElevation?.let { RecordRow(R.string.record_elevation, formatElevation(it.elevGainM!!), it, onOpenActivity) }
-            records.fastest?.let { RecordRow(R.string.record_max_speed, formatSpeed(it.maxSpeedMps!!), it, onOpenActivity) }
+            records.longest?.let { RecordRow(R.string.record_longest, formatDistance(it.value), it.activity, onOpenActivity) }
+            records.mostElevation?.let { RecordRow(R.string.record_elevation, formatElevation(it.value), it.activity, onOpenActivity) }
+            records.fastest?.let { RecordRow(R.string.record_max_speed, formatSpeed(it.value), it.activity, onOpenActivity) }
             records.efforts.forEach { effort ->
-                RecordRow(effortLabel(effort.distanceM), formatDuration((effort.timeMs + 500) / 1000), effort.activity, onOpenActivity)
+                RecordRow(effort.distance.labelRes(), formatDuration((effort.timeMs + 500) / 1000), effort.activity, onOpenActivity)
             }
         }
     }
@@ -209,12 +204,12 @@ private fun RecordRow(@StringRes label: Int, value: String, activity: ActivityEn
 }
 
 @StringRes
-private fun effortLabel(distanceM: Int): Int = when (distanceM) {
-    1_000 -> R.string.effort_1k
-    5_000 -> R.string.effort_5k
-    10_000 -> R.string.effort_10k
-    21_098 -> R.string.effort_half
-    else -> R.string.effort_marathon
+private fun BestEffort.labelRes(): Int = when (this) {
+    BestEffort.KM_1 -> R.string.effort_1k
+    BestEffort.KM_5 -> R.string.effort_5k
+    BestEffort.KM_10 -> R.string.effort_10k
+    BestEffort.HALF_MARATHON -> R.string.effort_half
+    BestEffort.MARATHON -> R.string.effort_marathon
 }
 
 @StringRes
@@ -230,7 +225,7 @@ private fun ChartMetric.labelRes(type: ActivityType): Int = when (this) {
     ChartMetric.TIME -> R.string.metric_time
     ChartMetric.ELEVATION -> R.string.metric_elevation
     ChartMetric.COUNT -> R.string.metric_count
-    ChartMetric.PACE -> if (Metric.PACE in type.metrics) R.string.metric_pace else R.string.metric_speed
+    ChartMetric.PACE -> type.currentLabelRes()
 }
 
 @Composable
@@ -238,8 +233,8 @@ private fun ChartMetric.format(t: Totals, type: ActivityType): String = when (th
     ChartMetric.DISTANCE -> formatDistance(t.distanceM)
     ChartMetric.TIME -> formatDuration(t.movingTimeS)
     ChartMetric.ELEVATION -> formatElevation(t.elevGainM)
-    ChartMetric.COUNT -> pluralStringResource(R.plurals.activity_count, t.count, t.count)
-    ChartMetric.PACE -> t.averageSpeedMps?.let { averageText(it, type) } ?: stringResource(R.string.no_value)
+    ChartMetric.COUNT -> pluralStringResource(DesignR.plurals.activity_count, t.count, t.count)
+    ChartMetric.PACE -> t.averageSpeedMps?.let(type::formatPaceOrSpeed) ?: stringResource(DesignR.string.no_value)
 }
 
 /** Short label under a bar: weeks show the month they start, months a letter, years the number. */

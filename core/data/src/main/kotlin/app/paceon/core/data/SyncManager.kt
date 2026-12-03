@@ -9,6 +9,9 @@ data class SyncStatus(val running: Boolean = false, val lastSuccessAt: Long? = n
 interface SyncManager {
     val status: StateFlow<SyncStatus>
 
+    /** Called once at app start: syncs now and periodically whenever someone is signed in. */
+    fun start()
+
     /** Schedules a sync as soon as the network allows; no-op while signed out. */
     fun requestSync()
 

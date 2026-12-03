@@ -2,7 +2,6 @@ package app.paceon.feature.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -11,7 +10,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -37,6 +35,8 @@ import app.paceon.core.data.AccountRepository
 import app.paceon.core.data.DEFAULT_MAP_STYLE_URL
 import app.paceon.core.data.GPS_INTERVAL_CHOICES_S
 import app.paceon.core.data.SettingsRepository
+import app.paceon.core.data.isValidMapStyleUrl
+import app.paceon.core.designsystem.Chips
 import app.paceon.core.designsystem.Section
 import app.paceon.core.network.Session
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -45,18 +45,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
-import java.net.URI
 import javax.inject.Inject
+import app.paceon.core.designsystem.R as DesignR
 
 @Serializable data object SettingsRoute
 
 fun NavGraphBuilder.settingsScreen(onSignIn: () -> Unit, onOpenProfile: () -> Unit) {
     composable<SettingsRoute> { SettingsScreen(onSignIn, onOpenProfile) }
 }
-
-/** HTTPS only: tiles reveal which areas the user looks at, so never send them in clear text. */
-internal fun isValidStyleUrl(url: String): Boolean =
-    runCatching { URI(url.trim()) }.getOrNull()?.let { it.scheme == "https" && !it.host.isNullOrBlank() } == true
 
 @HiltViewModel
 internal class SettingsViewModel @Inject constructor(
@@ -67,8 +63,12 @@ internal class SettingsViewModel @Inject constructor(
     val mapStyleUrl: StateFlow<String?> = settings.mapStyleUrl.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val gpsIntervalS: StateFlow<Int?> = settings.gpsIntervalS.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    fun setMapStyleUrl(url: String?) {
-        viewModelScope.launch { settings.setMapStyleUrl(url?.trim()?.takeIf { it != DEFAULT_MAP_STYLE_URL }) }
+    fun setMapStyleUrl(url: String) {
+        viewModelScope.launch { settings.setMapStyleUrl(url) }
+    }
+
+    fun resetMapStyleUrl() {
+        viewModelScope.launch { settings.resetMapStyleUrl() }
     }
 
     fun setGpsIntervalS(seconds: Int?) {
@@ -84,18 +84,18 @@ internal fun SettingsScreen(onSignIn: () -> Unit, onOpenProfile: () -> Unit, vie
     val session by viewModel.session.collectAsStateWithLifecycle()
     // Keyed on the saved value: fills once it loads, yet keeps half-typed text across rotation.
     var url by rememberSaveable(savedUrl) { mutableStateOf(savedUrl.orEmpty()) }
-    val urlValid = isValidStyleUrl(url)
+    val urlValid = isValidMapStyleUrl(url)
 
     Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.settings_title)) }) }) { padding ->
         Column(
             Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(32.dp),
         ) {
-            Section(stringResource(R.string.account_section)) {
+            Section(stringResource(DesignR.string.account_section)) {
                 val signedIn = session
                 if (signedIn == null) {
                     Text(stringResource(R.string.account_signed_out_hint), style = MaterialTheme.typography.bodyMedium)
-                    Button(onClick = onSignIn) { Text(stringResource(R.string.sign_in)) }
+                    Button(onClick = onSignIn) { Text(stringResource(DesignR.string.sign_in)) }
                 } else {
                     Text(stringResource(R.string.account_signed_in_as, signedIn.username), style = MaterialTheme.typography.bodyMedium)
                     Button(onClick = onOpenProfile) { Text(stringResource(R.string.profile)) }
@@ -116,28 +116,20 @@ internal fun SettingsScreen(onSignIn: () -> Unit, onOpenProfile: () -> Unit, vie
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { viewModel.setMapStyleUrl(url) }, enabled = urlValid && url.trim() != savedUrl) {
-                        Text(stringResource(R.string.save))
+                        Text(stringResource(DesignR.string.save))
                     }
-                    TextButton(onClick = { viewModel.setMapStyleUrl(null) }, enabled = savedUrl != DEFAULT_MAP_STYLE_URL) {
+                    TextButton(onClick = viewModel::resetMapStyleUrl, enabled = savedUrl != DEFAULT_MAP_STYLE_URL) {
                         Text(stringResource(R.string.reset_default))
                     }
                 }
             }
             Section(stringResource(R.string.gps_section)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = interval == null,
-                        onClick = { viewModel.setGpsIntervalS(null) },
-                        label = { Text(stringResource(R.string.gps_interval_auto)) },
-                    )
-                    GPS_INTERVAL_CHOICES_S.forEach { seconds ->
-                        FilterChip(
-                            selected = interval == seconds,
-                            onClick = { viewModel.setGpsIntervalS(seconds) },
-                            label = { Text(stringResource(R.string.gps_interval_seconds, seconds)) },
-                        )
-                    }
-                }
+                Chips(
+                    listOf(null) + GPS_INTERVAL_CHOICES_S,
+                    interval,
+                    { seconds -> seconds?.let { stringResource(R.string.gps_interval_seconds, it) } ?: stringResource(R.string.gps_interval_auto) },
+                    onSelect = viewModel::setGpsIntervalS,
+                )
                 Text(
                     stringResource(R.string.gps_interval_hint),
                     style = MaterialTheme.typography.bodySmall,

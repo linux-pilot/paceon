@@ -1,24 +1,13 @@
 <resources>
-    <string name="retry">Retry</string>
-    <string name="save">Save</string>
-    <string name="cancel">Cancel</string>
     <string name="profile_title">Profile</string>
     <string name="profile_photo">Profile photo</string>
     <string name="change_photo">Change photo</string>
     <string name="remove_photo">Remove photo</string>
     <string name="profile_section">Profile</string>
-    <string name="username">Username</string>
-    <string name="username_rule">3–30 characters: lowercase letters, digits and _</string>
     <string name="display_name">Display name</string>
     <string name="bio">Bio</string>
     <string name="social_section">Social</string>
     <string name="followers">Followers</string>
-    <string name="following">Following</string>
-    <plurals name="follower_count">
-        <item quantity="one">%d follower</item>
-        <item quantity="other">%d followers</item>
-    </plurals>
-    <string name="following_count">%d following</string>
     <string name="follow_requests">Follow requests</string>
     <string name="profile_saved">Profile saved</string>
     <string name="privacy_section">Privacy</string>
@@ -30,18 +19,15 @@
     <string name="sync_never">Not synced yet</string>
     <string name="sync_last_error">Last attempt failed: %1$s</string>
     <string name="sync_now">Sync now</string>
-    <string name="account_section">Account</string>
     <string name="export_hint">Download everything the server stores about you: profile, privacy zones, activities and raw GPS tracks (zip).</string>
     <string name="export_data">Export my data</string>
     <string name="data_export_done">Data exported</string>
-    <string name="export_failed">Export failed</string>
     <string name="sign_out_hint">Activities stay on this phone after signing out.</string>
     <string name="sign_out">Sign out</string>
     <string name="delete_account">Delete account</string>
     <string name="delete_account_title">Delete account?</string>
     <string name="delete_account_warning">This permanently deletes your account, profile, photo and every synced activity and GPS track from the server. It cannot be undone. Activities on this phone stay. Enter your password to confirm.</string>
     <string name="delete_account_confirm">Delete permanently</string>
-    <string name="password">Password</string>
     <string name="privacy_title">Privacy</string>
     <string name="privacy_intro">The server applies these rules before anyone else sees your data. You always see your own full tracks.</string>
     <string name="profile_visibility">Profile</string>

@@ -1,6 +1,7 @@
 package app.paceon.core.common
 
 import app.paceon.core.common.io.parseGpx
+import app.paceon.core.model.ActivityType
 import app.paceon.core.model.TrackPoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -45,6 +46,19 @@ class TrackStatsTest {
     }
 
     @Test
+    fun splitImplausibleJumps_spikeAddsNoDistance_realMovesAndFileSegmentsKept() {
+        val mPerDegree = haversineM(0.0, 0.0, 1.0, 0.0)
+        fun p(northM: Double, s: Long, segment: Int = 0) = TrackPoint(time = s * 1000, lat = northM / mPerDegree, lon = 0.0, segment = segment)
+        // 3 m/s, one fix 30 km away for a second, back on track, then a new segment from the file.
+        val raw = listOf(p(0.0, 0), p(3.0, 1), p(30_000.0, 2), p(9.0, 3), p(12.0, 4), p(12.0, 4), p(15.0, 5, segment = 1))
+        val split = splitImplausibleJumps(raw, maxSpeedMps = 12.0)
+
+        assertEquals(listOf(0, 0, 1, 2, 2, 2, 3), split.map { it.segment })
+        assertEquals(raw.map { it.time to it.lat }, split.map { it.time to it.lat })
+        assertEquals("only the real 3 m steps in segments 0 and 2 count", 6.0, computeStats(split).distanceM, 0.01)
+    }
+
+    @Test
     fun flatNoisyAltitude_hasNoElevationChange() {
         val (gain, loss) = elevationChange(List(200) { i -> 50.0 + if (i % 2 == 0) 2.0 else -2.0 })
         assertEquals(0.0, gain, 0.0)
@@ -80,5 +94,14 @@ class TrackStatsTest {
         assertNull(formatPace(0.0, 1000))
         assertEquals("0:59", formatDuration(59))
         assertEquals("1:01:01", formatDuration(3_661))
+    }
+
+    @Test
+    fun paceOrSpeed_followsTheActivityType() {
+        assertEquals("5:00 /km", ActivityType.RUN.formatPaceOrSpeed(1000 / 300.0))
+        assertEquals("2:00 /100 m", ActivityType.SWIM.formatPaceOrSpeed(100 / 120.0))
+        assertEquals(formatSpeed(10.0), ActivityType.RIDE.formatPaceOrSpeed(10.0))
+        assertNull(ActivityType.GYM.formatPaceOrSpeed(3.0))
+        assertNull(ActivityType.RUN.formatPaceOrSpeed(0.0))
     }
 }

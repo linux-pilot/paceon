@@ -1,15 +1,12 @@
 <resources>
     <string name="settings_title">Settings</string>
-    <string name="account_section">Account</string>
     <string name="account_signed_out_hint">Optional: sign in to a Paceon server to sync your activities. Everything else works without an account.</string>
     <string name="account_signed_in_as">Signed in as @%1$s</string>
-    <string name="sign_in">Sign in</string>
     <string name="profile">Profile</string>
     <string name="map_section">Map</string>
     <string name="map_style_url">Map style URL</string>
     <string name="map_style_hint">Any MapLibre style JSON over HTTPS. The tile provider can see which map areas you view.</string>
     <string name="map_style_invalid">Enter an https:// URL</string>
-    <string name="save">Save</string>
     <string name="reset_default">Use default</string>
     <string name="gps_section">GPS recording</string>
     <string name="gps_interval_auto">Auto</string>

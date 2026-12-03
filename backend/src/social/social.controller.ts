@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { AuthGuard, parseLimit, UserId, UuidParam } from '../common.js';
+import { AuthGuard, LimitQuery, PageSize, parseLimit, UserId, UuidParam } from '../common.js';
 import {
   CommentDto,
   CommentPage,
@@ -9,29 +9,54 @@ import {
   FollowResult,
   NewComment,
   NotificationPage,
+  PublicUserDto,
+  SEARCH_QUERY_LENGTH,
   UnreadCount,
   UserSummaryList,
   UserSummaryPage,
-} from '../dto.js';
+} from './social.dto.js';
 import { FeedService } from './feed.service.js';
 import { SocialService } from './social.service.js';
 
 const cursorQuery = ApiQuery({ name: 'cursor', required: false });
-const userLimit = ApiQuery({ name: 'limit', required: false, description: '1–50, default 20' });
-const longLimit = ApiQuery({ name: 'limit', required: false, description: '1–100, default 50' });
+const USERS_PAGE: PageSize = { fallback: 20, max: 50 };
+const LONG_PAGE: PageSize = { fallback: 50, max: 100 };
+const USER_ACTIVITIES_PAGE: PageSize = { fallback: 20, max: 100 };
+const userLimit = LimitQuery(USERS_PAGE);
+const longLimit = LimitQuery(LONG_PAGE);
 
 @ApiTags('social')
 @ApiBearerAuth()
 @UseGuards(AuthGuard)
 @Controller()
 export class SocialController {
-  constructor(private readonly social: SocialService) {}
+  constructor(
+    private readonly social: SocialService,
+    private readonly feed: FeedService,
+  ) {}
 
   @Get('users')
-  @ApiQuery({ name: 'query', description: '2–30 characters after trimming' })
+  @ApiQuery({ name: 'query', description: `${SEARCH_QUERY_LENGTH.min}–${SEARCH_QUERY_LENGTH.max} characters after trimming` })
   @userLimit
   search(@UserId() viewerId: string, @Query('query') query?: string, @Query('limit') limit?: string): Promise<UserSummaryList> {
-    return this.social.search(viewerId, query, parseLimit(limit, 20, 50));
+    return this.social.search(viewerId, query, parseLimit(limit, USERS_PAGE));
+  }
+
+  @Get('users/:userId')
+  user(@UserId() viewerId: string, @Param('userId', UuidParam) userId: string): Promise<PublicUserDto> {
+    return this.social.publicUser(viewerId, userId);
+  }
+
+  @Get('users/:userId/activities')
+  @cursorQuery
+  @LimitQuery(USER_ACTIVITIES_PAGE)
+  userActivities(
+    @UserId() viewerId: string,
+    @Param('userId', UuidParam) userId: string,
+    @Query('cursor') cursor?: string,
+    @Query('limit') limit?: string,
+  ): Promise<FeedPage> {
+    return this.feed.userActivities(viewerId, userId, cursor, parseLimit(limit, USER_ACTIVITIES_PAGE));
   }
 
   @Put('users/:userId/follow')
@@ -49,21 +74,21 @@ export class SocialController {
   @cursorQuery
   @userLimit
   followers(@UserId() viewerId: string, @Param('userId', UuidParam) userId: string, @Query('cursor') cursor?: string, @Query('limit') limit?: string): Promise<UserSummaryPage> {
-    return this.social.followers(viewerId, userId, cursor, parseLimit(limit, 20, 50));
+    return this.social.followers(viewerId, userId, cursor, parseLimit(limit, USERS_PAGE));
   }
 
   @Get('users/:userId/following')
   @cursorQuery
   @userLimit
   following(@UserId() viewerId: string, @Param('userId', UuidParam) userId: string, @Query('cursor') cursor?: string, @Query('limit') limit?: string): Promise<UserSummaryPage> {
-    return this.social.following(viewerId, userId, cursor, parseLimit(limit, 20, 50));
+    return this.social.following(viewerId, userId, cursor, parseLimit(limit, USERS_PAGE));
   }
 
   @Get('me/follow-requests')
   @cursorQuery
   @userLimit
   requests(@UserId() viewerId: string, @Query('cursor') cursor?: string, @Query('limit') limit?: string): Promise<UserSummaryPage> {
-    return this.social.requests(viewerId, cursor, parseLimit(limit, 20, 50));
+    return this.social.requests(viewerId, cursor, parseLimit(limit, USERS_PAGE));
   }
 
   @Post('me/follow-requests/:userId/accept')
@@ -88,7 +113,7 @@ export class SocialController {
   @cursorQuery
   @longLimit
   notifications(@UserId() viewerId: string, @Query('cursor') cursor?: string, @Query('limit') limit?: string): Promise<NotificationPage> {
-    return this.social.notifications(viewerId, cursor, parseLimit(limit, 50, 100));
+    return this.social.notifications(viewerId, cursor, parseLimit(limit, LONG_PAGE));
   }
 
   @Get('notifications/unread-count')
@@ -114,7 +139,7 @@ export class FeedController {
   @cursorQuery
   @userLimit
   list(@UserId() viewerId: string, @Query('cursor') cursor?: string, @Query('limit') limit?: string): Promise<FeedPage> {
-    return this.feed.feed(viewerId, cursor, parseLimit(limit, 20, 50));
+    return this.feed.feed(viewerId, cursor, parseLimit(limit, USERS_PAGE));
   }
 
   @Get('feed/:activityId')
@@ -138,14 +163,14 @@ export class FeedController {
   @cursorQuery
   @userLimit
   kudos(@UserId() viewerId: string, @Param('id', UuidParam) id: string, @Query('cursor') cursor?: string, @Query('limit') limit?: string): Promise<UserSummaryPage> {
-    return this.feed.kudos(viewerId, id, cursor, parseLimit(limit, 20, 50));
+    return this.feed.kudos(viewerId, id, cursor, parseLimit(limit, USERS_PAGE));
   }
 
   @Get('activities/:id/comments')
   @cursorQuery
   @longLimit
   comments(@UserId() viewerId: string, @Param('id', UuidParam) id: string, @Query('cursor') cursor?: string, @Query('limit') limit?: string): Promise<CommentPage> {
-    return this.feed.comments(viewerId, id, cursor, parseLimit(limit, 50, 100));
+    return this.feed.comments(viewerId, id, cursor, parseLimit(limit, LONG_PAGE));
   }
 
   @Post('activities/:id/comments')

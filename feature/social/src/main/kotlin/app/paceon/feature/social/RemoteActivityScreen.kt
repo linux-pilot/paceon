@@ -6,12 +6,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -39,30 +39,27 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
 import app.paceon.core.data.AccountException
-import app.paceon.core.data.SettingsRepository
 import app.paceon.core.data.SocialRepository
-import app.paceon.core.data.formatDateTime
-import app.paceon.core.designsystem.BackTopBar
-import app.paceon.core.designsystem.R as DesignR
 import app.paceon.core.designsystem.ActivityStatRow
-import app.paceon.core.designsystem.GymSetRow
-import app.paceon.core.designsystem.Section
-import app.paceon.core.designsystem.labelRes
+import app.paceon.core.designsystem.BackTopBar
+import app.paceon.core.designsystem.DeleteDialog
+import app.paceon.core.designsystem.ErrorState
+import app.paceon.core.designsystem.GymSetsSection
+import app.paceon.core.designsystem.Loading
+import app.paceon.core.designsystem.NoticeEffect
 import app.paceon.core.maps.RouteMap
 import app.paceon.core.model.TrackPoint
 import app.paceon.core.network.CommentDto
 import app.paceon.core.network.FeedItem
+import app.paceon.core.network.name
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import app.paceon.core.designsystem.R as DesignR
 
 private const val MAX_COMMENT_LENGTH = 1000
 
@@ -70,13 +67,10 @@ private const val MAX_COMMENT_LENGTH = 1000
 internal class RemoteActivityViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val social: SocialRepository,
-    settings: SettingsRepository,
 ) : ViewModel() {
     private val activityId = savedStateHandle.toRoute<RemoteActivityRoute>().activityId
     val ownUserId get() = social.session.value?.userId
-    val mapStyleUrl: StateFlow<String?> = settings.mapStyleUrl.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    /** Null while loading or after [error]. */
     var item by mutableStateOf<FeedItem?>(null)
         private set
     var error by mutableStateOf<AccountException?>(null)
@@ -148,7 +142,6 @@ internal class RemoteActivityViewModel @Inject constructor(
                 // Comments are oldest first: the new one belongs at the end once every page is loaded.
                 if (!comments.hasMore) comments.update { it + comment }
                 item = item?.let { it.copy(commentCount = it.commentCount + 1) }
-                // Text typed while the comment was sending stays.
                 if (commentText == text) commentText = ""
             } catch (e: AccountException) {
                 notice = e
@@ -183,7 +176,7 @@ internal fun RemoteActivityScreen(
 ) {
     val snackbar = remember { SnackbarHostState() }
     var confirmDelete by remember { mutableStateOf<CommentDto?>(null) }
-    NoticeEffect(viewModel.notice, snackbar, viewModel::noticeShown)
+    NoticeEffect(viewModel.notice?.text(), snackbar, viewModel::noticeShown)
     val loaded = viewModel.item
     val error = viewModel.error
     Scaffold(
@@ -192,14 +185,13 @@ internal fun RemoteActivityScreen(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         when {
-            loaded == null && error != null -> ErrorState(error, viewModel::load, Modifier.padding(padding))
+            loaded == null && error != null -> ErrorState(error.text(), viewModel::load, Modifier.padding(padding).fillMaxSize())
             loaded == null -> Loading(Modifier.padding(padding))
             // The map stays out of the lazy list: scrolling the header away would destroy and reload it.
             else -> Column(Modifier.padding(padding)) {
-                TrackMap(viewModel)
+                if (viewModel.track.isNotEmpty()) RouteMap(viewModel.track, Modifier.fillMaxWidth().height(240.dp))
                 PagedList(
                     viewModel.comments,
-                    key = { it.id },
                     emptyTitle = stringResource(R.string.comments_empty_title),
                     emptyMessage = stringResource(R.string.comments_empty_message),
                     modifier = Modifier.weight(1f),
@@ -212,25 +204,15 @@ internal fun RemoteActivityScreen(
         }
     }
     confirmDelete?.let { comment ->
-        AlertDialog(
-            onDismissRequest = { confirmDelete = null },
-            title = { Text(stringResource(R.string.comment_delete_title)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = null
-                    viewModel.deleteComment(comment)
-                }) { Text(stringResource(R.string.delete)) }
+        DeleteDialog(
+            title = stringResource(R.string.comment_delete_title),
+            message = null,
+            onConfirm = {
+                confirmDelete = null
+                viewModel.deleteComment(comment)
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = null }) { Text(stringResource(R.string.cancel)) } },
+            onDismiss = { confirmDelete = null },
         )
-    }
-}
-
-@Composable
-private fun TrackMap(viewModel: RemoteActivityViewModel) {
-    val styleUrl by viewModel.mapStyleUrl.collectAsStateWithLifecycle()
-    styleUrl?.takeIf { viewModel.track.isNotEmpty() }?.let {
-        RouteMap(it, viewModel.track, Modifier.fillMaxWidth().height(240.dp))
     }
 }
 
@@ -238,29 +220,11 @@ private fun TrackMap(viewModel: RemoteActivityViewModel) {
 private fun Details(viewModel: RemoteActivityViewModel, item: FeedItem, onOpenUser: (String) -> Unit) {
     val a = item.activity
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        Row(
-            Modifier.clickable { onOpenUser(item.owner.id) }.semantics(mergeDescendants = true) {},
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Avatar(item.owner.id, item.owner.username, item.owner.hasPhoto, size = 48.dp)
-            Column {
-                Text(item.owner.name, style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "${stringResource(a.type.labelRes())} · ${formatDateTime(a.startTime, a.zoneId)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        OwnerRow(item, { onOpenUser(item.owner.id) }, 48.dp, MaterialTheme.typography.titleMedium, MaterialTheme.typography.bodyMedium)
         Text(a.title, style = MaterialTheme.typography.headlineSmall)
         if (a.description.isNotBlank()) Text(a.description, style = MaterialTheme.typography.bodyLarge)
-        ActivityStatRow(a.type, a.distanceM, a.movingTimeS, a.elapsedTimeS, a.maxSpeedMps, a.elevGainM, a.elevLossM)
-        if (a.gymSets.isNotEmpty()) {
-            Section(stringResource(DesignR.string.gym_sets)) {
-                a.gymSets.forEach { GymSetRow(it.exercise, it.reps, it.weightKg) }
-            }
-        }
+        ActivityStatRow(a)
+        GymSetsSection(a.gymSets)
         KudosButton(item, isOwn = item.owner.id == viewModel.ownUserId, onToggle = viewModel::toggleKudos)
         val givers = viewModel.kudos.items.orEmpty()
         if (givers.isNotEmpty()) {

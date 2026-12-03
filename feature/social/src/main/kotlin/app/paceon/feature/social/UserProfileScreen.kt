@@ -3,6 +3,7 @@ package app.paceon.feature.social
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -33,12 +34,17 @@ import androidx.navigation.toRoute
 import app.paceon.core.data.AccountException
 import app.paceon.core.data.SocialRepository
 import app.paceon.core.designsystem.BackTopBar
+import app.paceon.core.designsystem.ErrorState
+import app.paceon.core.designsystem.Loading
+import app.paceon.core.designsystem.NoticeEffect
 import app.paceon.core.network.FeedItem
 import app.paceon.core.network.FollowStatus
 import app.paceon.core.network.PublicUser
+import app.paceon.core.network.name
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import app.paceon.core.designsystem.R as DesignR
 
 @HiltViewModel
 internal class UserProfileViewModel @Inject constructor(
@@ -48,7 +54,6 @@ internal class UserProfileViewModel @Inject constructor(
     val userId = savedStateHandle.toRoute<UserProfileRoute>().userId
     val ownUserId get() = social.session.value?.userId
 
-    /** Null while loading or after [error]. */
     var user by mutableStateOf<PublicUser?>(null)
         private set
     var error by mutableStateOf<AccountException?>(null)
@@ -58,6 +63,7 @@ internal class UserProfileViewModel @Inject constructor(
     var notice by mutableStateOf<AccountException?>(null)
         private set
     val activities = Paged(viewModelScope, key = { it.activity.id }) { social.userActivities(userId, it) }
+    val cards = OpenedCard(activities, social)
 
     init {
         refresh()
@@ -89,7 +95,7 @@ internal class UserProfileViewModel @Inject constructor(
         if (wasFollowing) refresh() // a non-public profile hides itself again
     }
 
-    fun toggleKudos(item: FeedItem) = activities.toggleKudos(item, social, viewModelScope) { notice = it }
+    fun toggleKudos(item: FeedItem) = activities.toggleKudos(item, social) { notice = it }
 
     fun noticeShown() {
         notice = null
@@ -119,7 +125,8 @@ internal fun UserProfileScreen(
     viewModel: UserProfileViewModel = hiltViewModel(),
 ) {
     val snackbar = remember { SnackbarHostState() }
-    NoticeEffect(viewModel.notice, snackbar, viewModel::noticeShown)
+    NoticeEffect(viewModel.notice?.text(), snackbar, viewModel::noticeShown)
+    viewModel.cards.RefreshOnReturn()
     val user = viewModel.user
     val error = viewModel.error
     Scaffold(
@@ -127,12 +134,11 @@ internal fun UserProfileScreen(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         when {
-            user == null && error != null -> ErrorState(error, viewModel::refresh, Modifier.padding(padding))
+            user == null && error != null -> ErrorState(error.text(), viewModel::refresh, Modifier.padding(padding).fillMaxSize())
             user == null -> Loading(Modifier.padding(padding))
             user.restricted -> Column(Modifier.padding(padding)) { Header(viewModel, user, onOpenList) }
             else -> PagedList(
                 viewModel.activities,
-                key = { it.activity.id },
                 emptyTitle = stringResource(R.string.profile_activities_empty_title),
                 emptyMessage = stringResource(R.string.profile_activities_empty_message),
                 modifier = Modifier.padding(padding),
@@ -142,7 +148,7 @@ internal fun UserProfileScreen(
                 FeedCard(
                     item,
                     isOwn = item.owner.id == viewModel.ownUserId,
-                    onOpen = { onOpenActivity(item.activity.id) },
+                    onOpen = { viewModel.cards.open(item.activity.id, onOpenActivity) },
                     onOpenUser = { onOpenUser(item.owner.id) },
                     onKudos = { viewModel.toggleKudos(item) },
                 )
@@ -157,7 +163,7 @@ private fun Header(viewModel: UserProfileViewModel, user: PublicUser, onOpenList
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Avatar(user.id, user.username, user.hasPhoto == true, size = 72.dp)
             Column {
-                Text(user.displayName?.ifBlank { null } ?: user.username, style = MaterialTheme.typography.titleLarge)
+                Text(user.name, style = MaterialTheme.typography.titleLarge)
                 Text(
                     stringResource(R.string.at_username, user.username),
                     style = MaterialTheme.typography.bodyMedium,
@@ -172,10 +178,10 @@ private fun Header(viewModel: UserProfileViewModel, user: PublicUser, onOpenList
         if (followers != null && following != null) {
             Row {
                 TextButton(onClick = { onOpenList(user.id, false) }) {
-                    Text(pluralStringResource(R.plurals.follower_count, followers, followers))
+                    Text(pluralStringResource(DesignR.plurals.follower_count, followers, followers))
                 }
                 TextButton(onClick = { onOpenList(user.id, true) }) {
-                    Text(stringResource(R.string.following_count, following))
+                    Text(stringResource(DesignR.string.following_count, following))
                 }
             }
         }
@@ -190,14 +196,13 @@ private fun Header(viewModel: UserProfileViewModel, user: PublicUser, onOpenList
     }
 }
 
-/** NONE → Follow; PENDING → Requested (tap withdraws); ACCEPTED → Following (unfollow after confirming). */
 @Composable
 private fun FollowButton(status: FollowStatus, busy: Boolean, onFollow: () -> Unit, onUnfollow: () -> Unit) {
     var confirmUnfollow by rememberSaveable { mutableStateOf(false) }
     when (status) {
         FollowStatus.NONE -> Button(onClick = onFollow, enabled = !busy) { Text(stringResource(R.string.follow)) }
         FollowStatus.PENDING -> OutlinedButton(onClick = onUnfollow, enabled = !busy) { Text(stringResource(R.string.follow_requested)) }
-        FollowStatus.ACCEPTED -> OutlinedButton(onClick = { confirmUnfollow = true }, enabled = !busy) { Text(stringResource(R.string.following)) }
+        FollowStatus.ACCEPTED -> OutlinedButton(onClick = { confirmUnfollow = true }, enabled = !busy) { Text(stringResource(DesignR.string.following)) }
     }
     if (confirmUnfollow) {
         AlertDialog(
@@ -209,7 +214,7 @@ private fun FollowButton(status: FollowStatus, busy: Boolean, onFollow: () -> Un
                     onUnfollow()
                 }) { Text(stringResource(R.string.unfollow)) }
             },
-            dismissButton = { TextButton(onClick = { confirmUnfollow = false }) { Text(stringResource(R.string.cancel)) } },
+            dismissButton = { TextButton(onClick = { confirmUnfollow = false }) { Text(stringResource(DesignR.string.cancel)) } },
         )
     }
 }

@@ -1,5 +1,9 @@
 package app.paceon.core.common
 
+import app.paceon.core.model.ActivityType
+import app.paceon.core.model.hasPaceOrSpeed
+import app.paceon.core.model.paceDistanceM
+import app.paceon.core.model.usesPace
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.roundToLong
@@ -32,3 +36,10 @@ fun formatPace(metersPerSecond: Double, perMeters: Int): String? {
 
 fun formatWeight(kg: Double): String =
     NumberFormat.getNumberInstance().apply { maximumFractionDigits = 2 }.format(kg)
+
+/** Pace for pace types, speed for speed types; null for types with neither or when not moving. */
+fun ActivityType.formatPaceOrSpeed(speedMps: Double): String? = when {
+    speedMps <= 0 || !hasPaceOrSpeed -> null
+    usesPace -> formatPace(speedMps, paceDistanceM)
+    else -> formatSpeed(speedMps)
+}

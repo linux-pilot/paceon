@@ -33,6 +33,7 @@ private const val M_PER_DEGREE_LAT = 111_195.08
 private class FakeSync : SyncManager {
     var requests = 0
     override val status = MutableStateFlow(SyncStatus())
+    override fun start() = Unit
     override fun requestSync() { requests++ }
     override suspend fun onLoggedOut() = Unit
     override suspend fun onAccountChanged() = Unit

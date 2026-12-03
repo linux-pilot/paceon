@@ -1,4 +1,4 @@
-import type { RefreshToken } from '../entities.js';
+import type { RefreshToken } from './auth.entities.js';
 
 export const ACCESS_TTL_S = 15 * 60;
 export const REFRESH_TTL_MS = 30 * 24 * 3600 * 1000;
@@ -21,7 +21,6 @@ export const MAIL_INTERVAL_MS = 5 * 60 * 1000;
 export class MailLimiter {
   private readonly sentAt = new Map<string, number>(); // insertion order = time order
 
-  /** True (and remembered) when `key` may get a mail now. */
   allow(key: string, now = Date.now()): boolean {
     for (const [k, t] of this.sentAt) {
       if (now - t < MAIL_INTERVAL_MS) break;

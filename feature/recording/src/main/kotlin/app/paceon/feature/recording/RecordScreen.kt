@@ -14,7 +14,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -50,26 +48,25 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.paceon.core.common.formatDistance
 import app.paceon.core.common.formatDuration
-import app.paceon.core.common.formatPace
-import app.paceon.core.common.formatSpeed
+import app.paceon.core.common.formatPaceOrSpeed
+import app.paceon.core.designsystem.ActivityTypeChips
+import app.paceon.core.designsystem.averageLabelRes
+import app.paceon.core.designsystem.currentLabelRes
 import app.paceon.core.designsystem.labelRes
 import app.paceon.core.location.GpsStatus
 import app.paceon.core.location.RecordingState
 import app.paceon.core.maps.RouteMap
 import app.paceon.core.model.ActivityType
-import app.paceon.core.model.Metric
-import app.paceon.core.model.metrics
-import app.paceon.core.model.paceDistanceM
+import app.paceon.core.model.GPS_RECORDING_INTERVALS_S
 import app.paceon.core.model.TrackPoint
+import app.paceon.core.model.averageSpeedMps
 import kotlinx.coroutines.delay
 import java.time.LocalTime
-
-private val RECORDABLE_TYPES = listOf(ActivityType.RUN, ActivityType.RIDE, ActivityType.WALK, ActivityType.HIKE)
+import app.paceon.core.designsystem.R as DesignR
 
 @Composable
 internal fun RecordScreen(onFinished: (activityId: String) -> Unit, viewModel: RecordViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val styleUrl by viewModel.mapStyleUrl.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshPermission() }
     LaunchedEffect(viewModel) { viewModel.savedActivity.collect(onFinished) }
 
@@ -78,12 +75,12 @@ internal fun RecordScreen(onFinished: (activityId: String) -> Unit, viewModel: R
         RecordingState.Idle -> {
             if (viewModel.permissionGranted) {
                 val preview by viewModel.preview.collectAsStateWithLifecycle()
-                IdleContent(viewModel, preview, styleUrl)
+                IdleContent(viewModel, preview)
             } else {
                 PermissionContent(viewModel::refreshPermission)
             }
         }
-        is RecordingState.Active -> ActiveContent(s, styleUrl, viewModel)
+        is RecordingState.Active -> ActiveContent(s, viewModel)
     }
 }
 
@@ -133,7 +130,7 @@ private fun Activity.openAppSettings() =
     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
 
 @Composable
-private fun IdleContent(viewModel: RecordViewModel, preview: Preview, styleUrl: String?) {
+private fun IdleContent(viewModel: RecordViewModel, preview: Preview) {
     val context = LocalContext.current
     val title = defaultTitle(viewModel.selectedType)
     // Location may have been granted elsewhere, skipping PermissionContent; the notification is optional.
@@ -150,7 +147,7 @@ private fun IdleContent(viewModel: RecordViewModel, preview: Preview, styleUrl: 
         }
     }
     Column(Modifier.fillMaxSize()) {
-        MapArea(styleUrl, route = emptyList(), position = preview.fix, Modifier.weight(1f))
+        MapArea(route = emptyList(), position = preview.fix, Modifier.weight(1f))
         Panel {
             if (preview.gpsEnabled) {
                 GpsLine(preview.status, preview.fix?.hAccuracy)
@@ -162,15 +159,7 @@ private fun IdleContent(viewModel: RecordViewModel, preview: Preview, styleUrl: 
                     }
                 }
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RECORDABLE_TYPES.forEach { type ->
-                    FilterChip(
-                        selected = viewModel.selectedType == type,
-                        onClick = { viewModel.selectedType = type },
-                        label = { Text(stringResource(type.labelRes())) },
-                    )
-                }
-            }
+            ActivityTypeChips(GPS_RECORDING_INTERVALS_S.keys.toList(), viewModel.selectedType) { viewModel.selectedType = it }
             // Starting before the first fix is fine: points are recorded as soon as GPS locks on.
             Button(
                 onClick = onStart,
@@ -184,7 +173,6 @@ private fun IdleContent(viewModel: RecordViewModel, preview: Preview, styleUrl: 
 @Composable
 private fun ActiveContent(
     state: RecordingState.Active,
-    styleUrl: String?,
     viewModel: RecordViewModel,
 ) {
     var confirmFinish by rememberSaveable { mutableStateOf(false) }
@@ -195,13 +183,11 @@ private fun ActiveContent(
             delay(1_000 - value % 1_000)
         }
     }
-    val metrics = state.type.metrics
-    val usesPace = Metric.PACE in metrics
-    val average = state.distanceM.takeIf { state.movingTimeS > 0 }?.div(state.movingTimeS)?.takeIf { it > 0 }
-    val current = state.currentSpeedMps?.toDouble()?.takeIf { it > 0 }
+    val type = state.type
+    val noValue = stringResource(DesignR.string.no_value)
 
     Column(Modifier.fillMaxSize()) {
-        MapArea(styleUrl, route = state.route, position = state.position, Modifier.weight(1f))
+        MapArea(route = state.route, position = state.position, Modifier.weight(1f))
         Panel {
             if (state.paused) {
                 Text(stringResource(R.string.paused), style = MaterialTheme.typography.labelLarge)
@@ -210,17 +196,15 @@ private fun ActiveContent(
             }
             Stat(R.string.record_time, formatDuration(state.activeMsAt(now) / 1000), large = true)
             Row(Modifier.fillMaxWidth()) {
-                Stat(R.string.stat_distance, formatDistance(state.distanceM), Modifier.weight(1f))
+                Stat(DesignR.string.stat_distance, formatDistance(state.distanceM), Modifier.weight(1f))
                 Stat(
-                    if (usesPace) R.string.stat_pace else R.string.stat_speed,
-                    current?.let { if (usesPace) formatPace(it, state.type.paceDistanceM) else formatSpeed(it) }
-                        ?: stringResource(R.string.no_value),
+                    type.currentLabelRes(),
+                    state.currentSpeedMps?.toDouble()?.let(type::formatPaceOrSpeed) ?: noValue,
                     Modifier.weight(1f),
                 )
                 Stat(
-                    if (usesPace) R.string.stat_avg_pace else R.string.stat_avg_speed,
-                    average?.let { if (usesPace) formatPace(it, state.type.paceDistanceM) else formatSpeed(it) }
-                        ?: stringResource(R.string.no_value),
+                    type.averageLabelRes(),
+                    averageSpeedMps(state.distanceM, state.movingTimeS)?.let(type::formatPaceOrSpeed) ?: noValue,
                     Modifier.weight(1f),
                 )
             }
@@ -250,7 +234,7 @@ private fun ActiveContent(
                 TextButton(onClick = {
                     confirmFinish = false
                     viewModel.finish(save = true)
-                }) { Text(stringResource(R.string.save)) }
+                }) { Text(stringResource(DesignR.string.save)) }
             },
             dismissButton = {
                 Row {
@@ -275,23 +259,16 @@ private fun ActiveContent(
                 }) { Text(stringResource(R.string.discard), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(DesignR.string.cancel)) }
             },
         )
     }
 }
 
 @Composable
-private fun MapArea(
-    styleUrl: String?,
-    route: List<TrackPoint>,
-    position: TrackPoint?,
-    modifier: Modifier,
-) {
+private fun MapArea(route: List<TrackPoint>, position: TrackPoint?, modifier: Modifier) {
     Box(modifier.fillMaxWidth()) {
-        if (styleUrl != null) {
-            RouteMap(styleUrl, route, Modifier.fillMaxSize(), position = position, followPosition = true)
-        }
+        RouteMap(route, Modifier.fillMaxSize(), position = position, followPosition = true)
     }
 }
 

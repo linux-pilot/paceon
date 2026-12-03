@@ -58,8 +58,10 @@ internal interface AuthTokens {
     val baseUrl: HttpUrl?
     val accessToken: String?
     val refreshToken: String?
-    fun onRefreshed(pair: TokenPair)
-    fun onRefreshRejected()
+
+    /** [sent] is the refresh token the request used; a different stored one means the session changed meanwhile. */
+    fun onRefreshed(sent: String, pair: TokenPair)
+    fun onRefreshRejected(sent: String)
 }
 
 /** Keeps [base]'s scheme, host, port and path prefix; appends this URL's path and query. */
@@ -105,9 +107,13 @@ internal class TokenAuthenticator(private val tokens: AuthTokens, private val pl
         val body = PaceonJson.encodeToString(RefreshRequest(refreshToken)).toRequestBody(JSON)
         plainClient.newCall(Request.Builder().url(url).post(body).build()).execute().use { response ->
             val text = response.body.string()
-            if (response.isSuccessful) return PaceonJson.decodeFromString<TokenPair>(text).also(tokens::onRefreshed)
-            if (text.errorCode() == ApiErrorCode.INVALID_TOKEN) tokens.onRefreshRejected()
-            return null
+            if (response.isSuccessful) return PaceonJson.decodeFromString<TokenPair>(text).also { tokens.onRefreshed(refreshToken, it) }
+            if (text.errorCode() == ApiErrorCode.INVALID_TOKEN) {
+                tokens.onRefreshRejected(refreshToken)
+                return null
+            }
+            // A server hiccup or rate limit, not an ended session: fail the call like a network error so callers retry.
+            throw IOException("Token refresh failed with HTTP ${response.code}")
         }
     }
 

@@ -18,7 +18,7 @@ rotates again (a retry whose answer was lost). Later, it rotates again only whil
 after it was ever used (the answer was lost and the phone stayed offline); those unused later tokens
 are revoked. Once a later token was used, it counts as leaked and revokes the whole session (token
 family). So does presenting one of those revoked, never-used later tokens: the client whose answer was
-lost never had it, so the "retry" was someone else holding the old token. Auth endpoints and `DELETE /me` are rate limited (10 requests/min/IP, 429). Everything except `/auth/*` needs
+lost never had it, so the "retry" was someone else holding the old token. Auth endpoints (except `/auth/refresh` and `/auth/logout`) and `DELETE /me` are rate limited (10 requests/min/IP, 429). Everything except `/auth/*` needs
 `Authorization: Bearer <accessToken>`.
 
 | Method | Path | Body | Result |

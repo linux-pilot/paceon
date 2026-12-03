@@ -104,7 +104,9 @@ class TokenStore @Inject constructor(@param:ApplicationContext private val conte
         update { if (it.refreshToken == null) it else it.copy(session = session, previousUserId = null) }
 
     /** Signs out locally; the server URL stays and the account is remembered as [previousUserId]. */
-    suspend fun clear() = update { State(serverUrl = it.serverUrl, previousUserId = it.session?.userId ?: it.previousUserId) }
+    suspend fun clear() = update(::signedOut)
+
+    private fun signedOut(state: State) = State(serverUrl = state.serverUrl, previousUserId = state.session?.userId ?: state.previousUserId)
 
     /** The account signed in before the last [clear], e.g. one whose session the server revoked. */
     suspend fun previousUserId(): String? = loaded().previousUserId
@@ -116,11 +118,12 @@ class TokenStore @Inject constructor(@param:ApplicationContext private val conte
         override val baseUrl: HttpUrl? get() = loadedBlocking().serverUrl?.let(::parseServerUrl)
         override val accessToken: String? get() = loadedBlocking().accessToken
         override val refreshToken: String? get() = loadedBlocking().refreshToken
-        // A refresh that finishes after sign-out must not store tokens again.
-        override fun onRefreshed(pair: TokenPair) = runBlocking {
-            update { if (it.refreshToken == null) it else it.copy(accessToken = pair.accessToken, refreshToken = pair.refreshToken) }
+        // A refresh that finishes after sign-out (or after signing in again, maybe as another account) must not
+        // touch the session that replaced the one it was sent for.
+        override fun onRefreshed(sent: String, pair: TokenPair) = runBlocking {
+            update { if (it.refreshToken != sent) it else it.copy(accessToken = pair.accessToken, refreshToken = pair.refreshToken) }
         }
-        override fun onRefreshRejected() = runBlocking { clear() }
+        override fun onRefreshRejected(sent: String) = runBlocking { update { if (it.refreshToken != sent) it else signedOut(it) } }
     }
 
     private fun loadedBlocking(): State = state.value ?: runBlocking { loaded() }

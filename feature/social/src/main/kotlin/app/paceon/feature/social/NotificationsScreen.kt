@@ -18,11 +18,11 @@ import app.paceon.core.data.SocialRepository
 import app.paceon.core.designsystem.BackTopBar
 import app.paceon.core.network.NotificationDto
 import app.paceon.core.network.NotificationType
+import app.paceon.core.network.name
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** Where tapping a notification leads. */
 internal sealed interface NotificationTarget {
     data class User(val id: String) : NotificationTarget
     data class Activity(val id: String) : NotificationTarget
@@ -69,7 +69,6 @@ internal fun NotificationsScreen(
     Scaffold(topBar = { BackTopBar(stringResource(R.string.notifications_title), onBack) }) { padding ->
         PagedList(
             viewModel.notifications,
-            key = { it.id },
             emptyTitle = stringResource(R.string.notifications_empty_title),
             emptyMessage = stringResource(R.string.notifications_empty_message),
             modifier = Modifier.padding(padding),

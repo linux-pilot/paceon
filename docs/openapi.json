@@ -486,41 +486,6 @@
         ]
       }
     },
-    "/api/v1/users/{userId}": {
-      "get": {
-        "operationId": "UsersController_user",
-        "parameters": [
-          {
-            "name": "userId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicUserDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "users"
-        ]
-      }
-    },
     "/api/v1/users/{userId}/photo": {
       "get": {
         "operationId": "UsersController_photo",
@@ -537,58 +502,6 @@
         "responses": {
           "200": {
             "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "tags": [
-          "users"
-        ]
-      }
-    },
-    "/api/v1/users/{userId}/activities": {
-      "get": {
-        "operationId": "UsersController_list",
-        "parameters": [
-          {
-            "name": "userId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "cursor",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "description": "1–100, default 20",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FeedPage"
-                }
-              }
-            }
           }
         },
         "security": [
@@ -817,6 +730,93 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/UserSummaryList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "social"
+        ]
+      }
+    },
+    "/api/v1/users/{userId}": {
+      "get": {
+        "operationId": "SocialController_user",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicUserDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "social"
+        ]
+      }
+    },
+    "/api/v1/users/{userId}/activities": {
+      "get": {
+        "operationId": "SocialController_userActivities",
+        "parameters": [
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "1–100, default 20",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedPage"
                 }
               }
             }
@@ -1783,51 +1783,43 @@
           "radiusM"
         ]
       },
-      "PublicUserDto": {
+      "TrackPointDto": {
         "type": "object",
         "properties": {
-          "followStatus": {
-            "enum": [
-              "NONE",
-              "PENDING",
-              "ACCEPTED"
-            ],
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "username": {
-            "type": "string"
-          },
-          "restricted": {
-            "type": "boolean"
-          },
-          "followsYou": {
-            "type": "boolean"
-          },
-          "displayName": {
-            "type": "string"
-          },
-          "bio": {
-            "type": "string"
-          },
-          "hasPhoto": {
-            "type": "boolean"
-          },
-          "followerCount": {
+          "time": {
             "type": "number"
           },
-          "followingCount": {
+          "lat": {
+            "type": "number"
+          },
+          "lon": {
+            "type": "number"
+          },
+          "alt": {
+            "type": "number",
+            "nullable": true
+          },
+          "hAccuracy": {
+            "type": "number",
+            "nullable": true
+          },
+          "vAccuracy": {
+            "type": "number",
+            "nullable": true
+          },
+          "speed": {
+            "type": "number",
+            "nullable": true
+          },
+          "segment": {
             "type": "number"
           }
         },
         "required": [
-          "followStatus",
-          "id",
-          "username",
-          "restricted",
-          "followsYou"
+          "time",
+          "lat",
+          "lon",
+          "segment"
         ]
       },
       "GymSetDto": {
@@ -1971,118 +1963,6 @@
           "updatedAt"
         ]
       },
-      "UserSummary": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "username": {
-            "type": "string"
-          },
-          "displayName": {
-            "type": "string"
-          },
-          "hasPhoto": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "id",
-          "username",
-          "displayName",
-          "hasPhoto"
-        ]
-      },
-      "FeedItem": {
-        "type": "object",
-        "properties": {
-          "activity": {
-            "$ref": "#/components/schemas/ActivityDto"
-          },
-          "owner": {
-            "$ref": "#/components/schemas/UserSummary"
-          },
-          "hasTrack": {
-            "type": "boolean"
-          },
-          "kudosCount": {
-            "type": "number"
-          },
-          "commentCount": {
-            "type": "number"
-          },
-          "kudoed": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "activity",
-          "owner",
-          "hasTrack",
-          "kudosCount",
-          "commentCount",
-          "kudoed"
-        ]
-      },
-      "FeedPage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/FeedItem"
-            }
-          },
-          "nextCursor": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "required": [
-          "items",
-          "nextCursor"
-        ]
-      },
-      "TrackPointDto": {
-        "type": "object",
-        "properties": {
-          "time": {
-            "type": "number"
-          },
-          "lat": {
-            "type": "number"
-          },
-          "lon": {
-            "type": "number"
-          },
-          "alt": {
-            "type": "number",
-            "nullable": true
-          },
-          "hAccuracy": {
-            "type": "number",
-            "nullable": true
-          },
-          "vAccuracy": {
-            "type": "number",
-            "nullable": true
-          },
-          "speed": {
-            "type": "number",
-            "nullable": true
-          },
-          "segment": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "time",
-          "lat",
-          "lon",
-          "segment"
-        ]
-      },
       "PutActivityRequest": {
         "type": "object",
         "properties": {
@@ -2179,6 +2059,29 @@
           "hasMore"
         ]
       },
+      "UserSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "hasPhoto": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "displayName",
+          "hasPhoto"
+        ]
+      },
       "UserSummaryList": {
         "type": "object",
         "properties": {
@@ -2191,6 +2094,103 @@
         },
         "required": [
           "items"
+        ]
+      },
+      "PublicUserDto": {
+        "type": "object",
+        "properties": {
+          "followStatus": {
+            "enum": [
+              "NONE",
+              "PENDING",
+              "ACCEPTED"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "restricted": {
+            "type": "boolean"
+          },
+          "followsYou": {
+            "type": "boolean"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "bio": {
+            "type": "string"
+          },
+          "hasPhoto": {
+            "type": "boolean"
+          },
+          "followerCount": {
+            "type": "number"
+          },
+          "followingCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "followStatus",
+          "id",
+          "username",
+          "restricted",
+          "followsYou"
+        ]
+      },
+      "FeedItem": {
+        "type": "object",
+        "properties": {
+          "activity": {
+            "$ref": "#/components/schemas/ActivityDto"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/UserSummary"
+          },
+          "hasTrack": {
+            "type": "boolean"
+          },
+          "kudosCount": {
+            "type": "number"
+          },
+          "commentCount": {
+            "type": "number"
+          },
+          "kudoed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "activity",
+          "owner",
+          "hasTrack",
+          "kudosCount",
+          "commentCount",
+          "kudoed"
+        ]
+      },
+      "FeedPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FeedItem"
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
         ]
       },
       "FollowResult": {

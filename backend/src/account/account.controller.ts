@@ -1,11 +1,9 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post, Put, Query, Res, StreamableFile, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiBody, ApiConsumes, ApiProduces, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post, Put, Res, StreamableFile, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiBody, ApiConsumes, ApiProduces, ApiTags } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import type { Response } from 'express';
-import { AuthGuard, parseLimit, UserId, UuidParam } from '../common.js';
-import { FeedPage, MeDto, NewPrivacyZone, PasswordRequest, PrivacyZoneDto, PublicUserDto, UpdateMeRequest } from '../dto.js';
-import { FeedService } from '../social/feed.service.js';
-import { SocialService } from '../social/social.service.js';
+import { AuthGuard, UserId, UuidParam } from '../common.js';
+import { MeDto, NewPrivacyZone, PasswordRequest, PrivacyZoneDto, UpdateMeRequest } from './account.dto.js';
 import { AccountService } from './account.service.js';
 
 @ApiTags('account')
@@ -83,16 +81,7 @@ export class MeController {
 @UseGuards(AuthGuard)
 @Controller('users/:userId')
 export class UsersController {
-  constructor(
-    private readonly account: AccountService,
-    private readonly social: SocialService,
-    private readonly feed: FeedService,
-  ) {}
-
-  @Get()
-  user(@UserId() viewerId: string, @Param('userId', UuidParam) userId: string): Promise<PublicUserDto> {
-    return this.social.publicUser(viewerId, userId);
-  }
+  constructor(private readonly account: AccountService) {}
 
   @Get('photo')
   @ApiProduces('image/jpeg')
@@ -102,15 +91,4 @@ export class UsersController {
     return new StreamableFile(await this.account.photo(viewerId, userId));
   }
 
-  @Get('activities')
-  @ApiQuery({ name: 'cursor', required: false })
-  @ApiQuery({ name: 'limit', required: false, description: '1–100, default 20' })
-  list(
-    @UserId() viewerId: string,
-    @Param('userId', UuidParam) userId: string,
-    @Query('cursor') cursor?: string,
-    @Query('limit') limit?: string,
-  ): Promise<FeedPage> {
-    return this.feed.userActivities(viewerId, userId, cursor, parseLimit(limit, 20, 100));
-  }
 }

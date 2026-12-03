@@ -1,16 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import argon2 from 'argon2';
 import { DataSource, IsNull, MoreThan } from 'typeorm';
-import { advisoryLock, apiError, isUniqueViolation, randomToken, sha256 } from '../common.js';
+import { rethrowUsernameTaken, User, usernameTaken } from '../users.js';
+import { advisoryLock, API_PREFIX, apiError, isUniqueViolation, randomToken, sha256 } from '../common.js';
 import { config } from '../config.js';
-import { TokenPair } from '../dto.js';
-import { EmailToken, EmailTokenPurpose, RefreshToken, User } from '../entities.js';
 import { MailService } from '../mail.service.js';
+import { TokenPair } from './auth.dto.js';
+import { EmailToken, EmailTokenPurpose, RefreshToken } from './auth.entities.js';
+import { hashPassword, verifyPassword } from './passwords.js';
 import { ACCESS_TTL_S, MailLimiter, REFRESH_TTL_MS, refreshDecision, RESET_TTL_MS, VERIFY_TTL_MS } from './tokens.js';
-
-export const hashPassword = (password: string) => argon2.hash(password, { type: argon2.argon2id });
 
 @Injectable()
 export class AuthService {
@@ -46,14 +45,13 @@ export class AuthService {
     );
     const existing = await this.users.findOneBy({ email });
     if (existing) return this.sendAccountExists(existing);
-    if (await this.users.existsBy({ username })) throw apiError(409, 'USERNAME_TAKEN', 'Username already taken');
+    if (await this.users.existsBy({ username })) throw usernameTaken();
     let user: User;
     try {
       user = await this.users.save(this.users.create({ email, username, passwordHash }));
     } catch (e) {
       if (isUniqueViolation(e, 'users_email_key')) return; // a concurrent sign-up took the email meanwhile
-      if (isUniqueViolation(e, 'users_username_key')) throw apiError(409, 'USERNAME_TAKEN', 'Username already taken');
-      throw e;
+      rethrowUsernameTaken(e);
     }
     await this.sendVerification(user);
   }
@@ -76,15 +74,14 @@ export class AuthService {
   private async sendVerification(user: User): Promise<void> {
     if (!this.mailLimiter.allow(`VERIFY:${user.id}`)) return;
     const token = await this.createEmailToken(user.id, 'VERIFY', VERIFY_TTL_MS);
-    const link = `${config().publicBaseUrl}/api/v1/auth/verify-email?token=${token}`;
+    const link = `${config().publicBaseUrl}/${API_PREFIX}/auth/verify-email?token=${token}`;
     void this.mail.send({
       to: user.email,
       subject: 'Confirm your Paceon account',
-      text: `Hello ${user.username},\n\nconfirm your email address by opening this link (valid for 24 hours):\n${link}\n\nIf you did not sign up for Paceon, ignore this mail.`,
+      text: `Hello ${user.username},\n\nconfirm your email address by opening this link (valid for ${hours(VERIFY_TTL_MS)}):\n${link}\n\nIf you did not sign up for Paceon, ignore this mail.`,
     });
   }
 
-  /** True when the token was valid; the account is then verified. */
   async verifyEmail(token: string): Promise<boolean> {
     const userId = await this.consumeEmailToken(token, 'VERIFY');
     if (!userId) return false;
@@ -94,7 +91,7 @@ export class AuthService {
 
   async login(email: string, password: string): Promise<TokenPair> {
     const user = await this.users.findOneBy({ email: normalizeEmail(email) });
-    const ok = await argon2.verify(user?.passwordHash ?? (await this.dummyHash), password);
+    const ok = await verifyPassword(user?.passwordHash ?? (await this.dummyHash), password);
     if (!user || !ok) throw apiError(401, 'INVALID_CREDENTIALS', 'Wrong email or password');
     if (!user.emailVerifiedAt) throw apiError(403, 'EMAIL_NOT_VERIFIED', 'Confirm your email address first');
     return this.issue(user.id, randomUUID());
@@ -141,11 +138,11 @@ export class AuthService {
     if (!user) return;
     if (!this.mailLimiter.allow(`RESET:${user.id}`)) return;
     const token = await this.createEmailToken(user.id, 'RESET', RESET_TTL_MS);
-    const link = `${config().publicBaseUrl}/api/v1/auth/password-reset?token=${token}`;
+    const link = `${config().publicBaseUrl}/${API_PREFIX}/auth/password-reset?token=${token}`;
     void this.mail.send({
       to: user.email,
       subject: 'Reset your Paceon password',
-      text: `Hello ${user.username},\n\nset a new password by opening this link (valid for 1 hour):\n${link}\n\nIf you did not ask for this, ignore this mail; your password stays unchanged.`,
+      text: `Hello ${user.username},\n\nset a new password by opening this link (valid for ${hours(RESET_TTL_MS)}):\n${link}\n\nIf you did not ask for this, ignore this mail; your password stays unchanged.`,
     });
   }
 
@@ -153,7 +150,7 @@ export class AuthService {
     return this.ds.getRepository(EmailToken).existsBy({ tokenHash: sha256(token), purpose: 'RESET', usedAt: IsNull(), expiresAt: MoreThan(new Date()) });
   }
 
-  /** False when the token is invalid. A reset signs out every session. */
+  /** A reset signs out every session. */
   async resetPassword(token: string, password: string): Promise<boolean> {
     const passwordHash = await hashPassword(password);
     return this.ds.transaction(async (m) => {
@@ -182,7 +179,6 @@ export class AuthService {
     return { accessToken, refreshToken, accessExpiresAt: exp * 1000 };
   }
 
-  /** A new link replaces older unused ones of the same purpose. */
   private async createEmailToken(userId: string, purpose: EmailTokenPurpose, ttlMs: number): Promise<string> {
     const repo = this.ds.getRepository(EmailToken);
     const token = randomToken();
@@ -203,4 +199,6 @@ export class AuthService {
   }
 }
 
-export const normalizeEmail = (email: string) => email.trim().toLowerCase();
+const normalizeEmail = (email: string) => email.trim().toLowerCase();
+
+const hours = (ms: number) => (ms === 3_600_000 ? '1 hour' : `${ms / 3_600_000} hours`);

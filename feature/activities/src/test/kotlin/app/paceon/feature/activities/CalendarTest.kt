@@ -1,6 +1,5 @@
 package app.paceon.feature.activities
 
-import app.paceon.core.data.weekStart
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.PlannedWorkoutEntity
 import app.paceon.core.model.ActivitySource
@@ -28,7 +27,6 @@ class CalendarTest {
         val sunday = monthGrid(november, WeekFields.of(DayOfWeek.SUNDAY, 1))
         assertEquals(35, sunday.size)
         assertEquals(LocalDate.of(2026, 11, 1), sunday[0])
-        assertEquals(LocalDate.of(2026, 11, 1), weekStart(LocalDate.of(2026, 11, 4), WeekFields.of(DayOfWeek.SUNDAY, 1)))
     }
 
     @Test

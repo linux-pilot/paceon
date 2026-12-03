@@ -4,16 +4,12 @@
     <string name="server_url">Server address</string>
     <string name="server_url_hint">The Paceon server you or your community runs, e.g. https://paceon.example.org</string>
     <string name="email">Email</string>
-    <string name="password">Password</string>
-    <string name="username">Username</string>
-    <string name="sign_in">Sign in</string>
     <string name="create_account">Create account</string>
     <string name="forgot_password">Forgot password?</string>
     <string name="resend_verification">Resend verification email</string>
     <string name="verification_sent">If the account exists and is not verified yet, a new link is on its way.</string>
     <string name="register_title">Create account</string>
     <string name="register">Create account</string>
-    <string name="username_rule">3–30 characters: lowercase letters, digits and _</string>
     <string name="password_rule" tools:ignore="PluralsCandidate">%1$d–%2$d characters</string>
     <string name="check_email_title">Check your email</string>
     <string name="check_email_verify">We sent a mail to %1$s. Open the verification link in it, then sign in; the link is valid for 24 hours. If this address already has an account, the mail says how to get back in.</string>

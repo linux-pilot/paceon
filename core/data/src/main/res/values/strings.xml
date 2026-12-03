@@ -8,4 +8,5 @@
     <string name="error_invalid_image">This image cannot be read</string>
     <string name="error_not_found">This is not available. It may have been deleted or is not shared with you.</string>
     <string name="error_server">The server could not handle the request</string>
+    <string name="username_rule">3–30 characters: lowercase letters, digits and _</string>
 </resources>

@@ -8,20 +8,25 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 
 class HttpTest {
     private class FakeTokens(override var baseUrl: HttpUrl?, override var accessToken: String?, override var refreshToken: String?) : AuthTokens {
         var rejected = false
-        override fun onRefreshed(pair: TokenPair) {
+        override fun onRefreshed(sent: String, pair: TokenPair) {
+            assertEquals(refreshToken, sent)
             accessToken = pair.accessToken
             refreshToken = pair.refreshToken
         }
 
-        override fun onRefreshRejected() {
+        override fun onRefreshRejected(sent: String) {
+            assertEquals(refreshToken, sent)
             accessToken = null
             refreshToken = null
             rejected = true
@@ -96,10 +101,19 @@ class HttpTest {
         assertEquals(2, server.requestCount)
     }
 
-    @Test fun serverErrorDuringRefreshKeepsTokens() {
+    @Test fun serverErrorDuringRefreshKeepsTokensAndFailsAsNetworkError() {
         server.enqueue(MockResponse(code = 401, body = "{}"))
         server.enqueue(MockResponse(code = 503, body = ""))
-        assertEquals(401, get("api/v1/me"))
+        // An IOException, not the 401: callers (sync) retry instead of treating the session as ended.
+        assertThrows(IOException::class.java) { get("api/v1/me") }
+        assertEquals("old-refresh", tokens.refreshToken)
+        assertFalse(tokens.rejected)
+    }
+
+    @Test fun rateLimitedRefreshFailsAsNetworkError() {
+        server.enqueue(MockResponse(code = 401, body = "{}"))
+        server.enqueue(MockResponse(code = 429, body = """{"statusCode":429,"message":"ThrottlerException: Too Many Requests"}"""))
+        assertThrows(IOException::class.java) { get("api/v1/me") }
         assertEquals("old-refresh", tokens.refreshToken)
     }
 

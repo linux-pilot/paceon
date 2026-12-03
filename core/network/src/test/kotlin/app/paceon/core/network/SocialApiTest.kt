@@ -21,8 +21,8 @@ class SocialApiTest {
             override val baseUrl: HttpUrl = server.url("/")
             override val accessToken = "access"
             override val refreshToken = "refresh"
-            override fun onRefreshed(pair: TokenPair) = Unit
-            override fun onRefreshRejected() = Unit
+            override fun onRefreshed(sent: String, pair: TokenPair) = Unit
+            override fun onRefreshRejected(sent: String) = Unit
         }
         api = paceonApi(paceonClient(tokens))
     }

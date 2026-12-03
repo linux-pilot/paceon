@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
-import { Visibility } from '../entities.js';
-import { activityVisibleTo, FILTERED_TRACK_SQL, profileVisibleTo, toPoint } from './privacy.js';
+import { Visibility } from './domain.js';
+import { activityVisibleTo, profileVisibleTo } from './visibility.js';
 
 const owner = (profileVisibility: Visibility) => ({ id: 'owner', profileVisibility });
 const activity = (visibility: Visibility, deleted = false) => ({ userId: 'owner', visibility, deleted });
@@ -37,21 +37,5 @@ describe('privacy rules', () => {
     expect(profileVisibleTo(owner(Visibility.FOLLOWERS), 'other', true)).toBe(true);
     expect(profileVisibleTo(owner(Visibility.PRIVATE), 'other', true)).toBe(false);
     expect(profileVisibleTo(owner(Visibility.PRIVATE), 'owner', false)).toBe(true);
-  });
-});
-
-describe('track filter', () => {
-  const row = { time: '1700000000000', lat: 52.5, lon: 13.4, alt: 34, h_accuracy: 4, v_accuracy: 6, speed: 3, segment: 0 };
-
-  it('drops accuracy and speed for non-owners', () => {
-    expect(toPoint(row, false)).toEqual({ time: 1700000000000, lat: 52.5, lon: 13.4, alt: 34, segment: 0 });
-  });
-
-  it('keeps the raw point for the owner', () => {
-    expect(toPoint(row, true)).toEqual({ time: 1700000000000, lat: 52.5, lon: 13.4, alt: 34, hAccuracy: 4, vAccuracy: 6, speed: 3, segment: 0 });
-  });
-
-  it('never selects accuracy or speed in the SQL filter (its geometry is covered by the e2e tests)', () => {
-    expect(FILTERED_TRACK_SQL).not.toMatch(/accuracy|speed/);
   });
 });

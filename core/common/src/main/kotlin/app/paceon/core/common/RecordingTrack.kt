@@ -36,6 +36,9 @@ class RecordingTrack(private val maxSpeedMps: Double, restored: List<TrackPoint>
     private var newSegmentPending = restored.isNotEmpty()
     private var jumps = 0
 
+    /** Added to every fix time of the current segment; non-zero only after the clock moved back (see [add]). */
+    private var timeShiftMs = 0L
+
     init {
         if (restored.isNotEmpty()) {
             val stats = computeStats(restored)
@@ -47,14 +50,23 @@ class RecordingTrack(private val maxSpeedMps: Double, restored: List<TrackPoint>
     /** After a pause: the next accepted fix opens a new segment. */
     fun startNewSegment() {
         newSegmentPending = true
+        timeShiftMs = 0 // each resume reads the clock afresh (LocationSource.updates)
     }
 
     /** Returns the fix as a point to store (with its segment), or null when it is rejected. */
-    fun add(fix: TrackPoint): TrackPoint? {
-        val accuracy = fix.hAccuracy?.takeIf { fix.isAccurate } ?: return null
+    fun add(raw: TrackPoint): TrackPoint? {
+        val accuracy = raw.hAccuracy?.takeIf { raw.isAccurate } ?: return null
         val previousFix = lastFixTime
-        if (previousFix != null && fix.time <= previousFix) return null
-        lastFixTime = fix.time
+        var time = raw.time + timeShiftMs
+        if (previousFix != null && time <= previousFix) {
+            if (!newSegmentPending) return null
+            // The phone clock moved back during the pause (or while the app was dead): every fix of this segment
+            // would look older than the stored ones and be dropped. Continue right after the last fix instead.
+            timeShiftMs += previousFix + 1000 - time
+            time = previousFix + 1000
+        }
+        lastFixTime = time
+        val fix = if (time == raw.time) raw else raw.copy(time = time)
         // A signal gap stays in the segment: its straight line is never longer than the real path, and the
         // speed cap below still turns an implausible jump (a car, a train) into a new segment.
 

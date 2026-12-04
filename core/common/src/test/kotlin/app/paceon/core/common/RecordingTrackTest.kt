@@ -100,6 +100,32 @@ class RecordingTrackTest {
     }
 
     @Test
+    fun clockMovedBackDuringPause_newSegmentContinuesAfterTheLastFix() {
+        val track = runTrack()
+        (0..10).forEach { track.add(fix(it, it * 4.0)) }
+        track.startNewSegment()
+        // Resumed after the clock was set back 5 minutes: every fix is "older" than the stored ones.
+        val resumed = (0..10).mapNotNull { track.add(fix(it - 300, 100.0 + it * 4)) }
+
+        assertEquals("no fix is dropped", 11, resumed.size)
+        assertEquals((11..21).map { it * 1000L }, resumed.map { it.time })
+        assertEquals(listOf(1), resumed.map { it.segment }.distinct())
+        assertEquals(80.0, track.distanceM, 0.01)
+        assertNull("duplicates are still rejected", track.add(fix(10 - 300, 200.0)))
+
+        track.startNewSegment()
+        assertEquals("a resume with a correct clock is not shifted", 100_000L, track.add(fix(100, 300.0))!!.time)
+    }
+
+    @Test
+    fun clockMovedBackBeforeRestore_recordingContinues() {
+        val track = RecordingTrack(maxSpeedMps = 12.0, restored = (0..10).map { fix(it, it * 4.0) })
+        assertEquals(11_000L, track.add(fix(-60, 300.0))!!.time)
+        assertEquals(12_000L, track.add(fix(-59, 304.0))!!.time)
+        assertEquals(44.0, track.distanceM, 0.01)
+    }
+
+    @Test
     fun restoredTrack_continuesTotalsInANewSegment() {
         val stored = (0..10).map { fix(it, it * 4.0) }
         val track = RecordingTrack(maxSpeedMps = 12.0, restored = stored)

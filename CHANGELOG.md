@@ -5,6 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security
+- Backend: another user's track no longer carries point times (`PublicTrackPointDto`: lat, lon, alt, segment).
+  With the activity's start and elapsed time they told how long, and so how far, the real start and finish lay
+  from the first and last visible points; a few activities pinpointed a hidden home.
+- Backend: the hidden start/finish circles are also cut around the ends of the track's multi-point segments, so a
+  lone stray first or last fix (a cold-start GPS fix, a wrong Wi-Fi position) no longer moves the cut off the real
+  start or finish.
+
+### Fixed
+- Android: elevation gain and loss smooth altitude over 30 seconds instead of five fixes, with a 5 m instead of
+  3 m threshold, so slow GPS altitude drift on flat routes no longer counts as climbing. Applies to activities
+  saved, imported or synced from now on; stored activities keep their values.
+
 ### Changed (structure)
 - Android: what an activity measured is one model concept (`MeasuredActivity` in core:model, implemented by the
   database entity and the wire DTO). Which metrics count for a type, "0 m is no measurement" and average speed are

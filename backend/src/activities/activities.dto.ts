@@ -45,6 +45,14 @@ export class TrackPointDto {
   segment: number;
 }
 
+/** A point of another user's track: no time, accuracy or speed (docs/API.md, privacy). */
+export class PublicTrackPointDto {
+  lat: number;
+  lon: number;
+  alt?: number | null;
+  segment: number;
+}
+
 /** Body limit of an activity upload. */
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 

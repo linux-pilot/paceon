@@ -133,8 +133,8 @@ registered in `src/app.module.ts`. `synchronize` is never used.
   tombstone (no metadata, no track) so other installations learn about the deletion. A PUT whose
   content equals the stored copy succeeds without a new version, so retries are idempotent.
 - **Privacy**: visibility is decided on the server only. For non-owners, tracks are filtered in SQL
-  (`ST_DWithin` on `geography` points against the first/last point and the privacy zones) and
-  accuracy/speed are never selected. Every cut circle is shifted by a secret random offset
+  (`ST_DWithin` on `geography` points against the ends of the track and the privacy zones) and
+  time, accuracy and speed are never selected. Every cut circle is shifted by a secret random offset
   (`privacy_azimuth`, `privacy_offset` on `users` and `privacy_zones`), so its edge does not point at the real spot.
 - **Social**: the visibility rules exist twice, as TypeScript (`profileVisibleTo`/`activityVisibleTo`,
   single objects) and as SQL fragments (`profileVisibleSql`/`activityVisibleSql`) applied inside every

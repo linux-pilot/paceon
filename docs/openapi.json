@@ -633,13 +633,20 @@
         ],
         "responses": {
           "200": {
-            "description": "",
+            "description": "The raw track for the owner; for others the filtered track without time, accuracy or speed",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/TrackPointDto"
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/TrackPointDto"
+                      },
+                      {
+                        "$ref": "#/components/schemas/PublicTrackPointDto"
+                      }
+                    ]
                   }
                 }
               }
@@ -2001,6 +2008,29 @@
         "required": [
           "id",
           "version"
+        ]
+      },
+      "PublicTrackPointDto": {
+        "type": "object",
+        "properties": {
+          "lat": {
+            "type": "number"
+          },
+          "lon": {
+            "type": "number"
+          },
+          "alt": {
+            "type": "number",
+            "nullable": true
+          },
+          "segment": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lon",
+          "segment"
         ]
       },
       "RemoteActivity": {

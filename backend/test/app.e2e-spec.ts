@@ -277,7 +277,8 @@ describe('privacy', () => {
     // Unshifted it would be 0, 1, 28, 29, 14–16: every one of those stays hidden.
     const kept = [...Array(30).keys()].filter((i) => ![0, 1, 26, 27, 28, 29, 14, 15, 16, 17].includes(i));
     expect(filtered.map((p: { lat: number }) => Math.round((p.lat - 52) * 1000))).toEqual(kept);
-    for (const p of filtered) expect(Object.keys(p).sort()).toEqual(['alt', 'lat', 'lon', 'segment', 'time']);
+    // No time: with startTime and elapsedTimeS it would tell how far the first and last visible points are from the real spots.
+    for (const p of filtered) expect(Object.keys(p).sort()).toEqual(['alt', 'lat', 'lon', 'segment']);
 
     // A larger radius keeps the same centres (still 100 m south), so the centres seen before and after the change
     // cannot pinpoint the real spot; the cut grows to 600 m. Start: 0–4 (4 is 544 m away, 5 is 655 m). End: 23–29
@@ -291,6 +292,19 @@ describe('privacy', () => {
     await api().patch('/api/v1/me').set(bearer(owner.token)).send({ hideStartFinishM: 0 }).expect(200);
     const zoneOnly = (await api().get(`/api/v1/activities/${publicRun.id}/track`).set(bearer(other.token)).expect(200)).body;
     expect(zoneOnly).toHaveLength(26);
+  });
+
+  it('cuts at the ends of the track body when a lone stray fix comes first', async () => {
+    // Offsets pinned by the previous test: start/finish circles 100 m south, 300 m with the default 200 m setting.
+    await api().patch('/api/v1/me').set(bearer(owner.token)).send({ hideStartFinishM: 200 }).expect(200);
+    const run = activity({ startTime: 1_700_000_300_000 });
+    // A cold-start fix 1.1 km south, alone in its segment, then the real run from its start (lon 14: no privacy zone).
+    const stray = { time: 1_699_999_990_000, lat: 51.99, lon: 14, alt: 30, segment: 0 };
+    await put(owner, { activity: run, points: [stray, ...line(14).map((p) => ({ ...p, segment: 1 }))] }).expect(200);
+    const filtered = (await api().get(`/api/v1/activities/${run.id}/track`).set(bearer(other.token)).expect(200)).body;
+    // Cut only around the stray, the real start (points 0 and 1) would be visible.
+    const kept = [...Array(30).keys()].filter((i) => i >= 2 && i <= 25);
+    expect(filtered.map((p: { lat: number }) => Math.round((p.lat - 52) * 1000))).toEqual(kept);
   });
 
   it('serves profile photos and restricts private profiles', async () => {

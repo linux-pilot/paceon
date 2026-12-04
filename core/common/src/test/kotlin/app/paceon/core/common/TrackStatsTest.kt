@@ -6,6 +6,8 @@ import app.paceon.core.model.TrackPoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.sin
 
 class TrackStatsTest {
     @Test
@@ -58,22 +60,48 @@ class TrackStatsTest {
         assertEquals("only the real 3 m steps in segments 0 and 2 count", 6.0, computeStats(split).distanceM, 0.01)
     }
 
+    /** One fix per second with these altitudes. */
+    private fun altitudes(values: List<Double>) = values.mapIndexed { i, alt -> TrackPoint(time = i * 1000L, lat = 0.0, lon = 0.0, alt = alt) }
+
     @Test
     fun flatNoisyAltitude_hasNoElevationChange() {
-        val (gain, loss) = elevationChange(List(200) { i -> 50.0 + if (i % 2 == 0) 2.0 else -2.0 })
+        val (gain, loss) = elevationChange(altitudes(List(200) { i -> 50.0 + if (i % 2 == 0) 2.0 else -2.0 }))!!
+        assertEquals(0.0, gain, 0.0)
+        assertEquals(0.0, loss, 0.0)
+    }
+
+    @Test
+    fun flatDriftingAltitude_hasNoElevationChange() {
+        // GPS altitude on a flat route: a slow ±2.4 m wander (90 s period) plus ±1.5 m jitter. Five-fix smoothing and a
+        // 3 m threshold counted every wave as climb: over 200 m in this hour.
+        val drift = List(3600) { i -> 50.0 + 2.4 * sin(2 * PI * i / 90) + if (i % 2 == 0) 1.5 else -1.5 }
+        val (gain, loss) = elevationChange(altitudes(drift))!!
         assertEquals(0.0, gain, 0.0)
         assertEquals(0.0, loss, 0.0)
     }
 
     @Test
     fun climbDescendClimb_countsEachSwingInFull() {
-        // Plateaus at the turning points, as on real hills: smoothing then keeps the extremes intact.
-        fun hold(v: Double) = List(5) { v }
-        val up = (1..9).map { it.toDouble() }
-        val profile = hold(0.0) + up + hold(10.0) + up.reversed() + hold(0.0) + up + hold(10.0)
-        val (gain, loss) = elevationChange(profile)
-        assertEquals(20.0, gain, 1e-9)
-        assertEquals(10.0, loss, 1e-9)
+        // Plateaus at the turning points, as on real hills, longer than the smoothing window keep the extremes intact.
+        fun hold(v: Double) = List(40) { v }
+        val up = (1..119).map { it / 6.0 } // 20 m in two minutes
+        val profile = hold(0.0) + up + hold(20.0) + up.reversed() + hold(0.0) + up + hold(20.0)
+        val (gain, loss) = elevationChange(altitudes(profile))!!
+        assertEquals(40.0, gain, 1e-9)
+        assertEquals(20.0, loss, 1e-9)
+    }
+
+    @Test
+    fun elevationSmoothing_followsTimeNotFixCount() {
+        // A 10 m step held for a minute counts in full whether fixes come every second or every ten seconds.
+        fun step(intervalS: Int) = (0..240 step intervalS).map { s ->
+            TrackPoint(time = s * 1000L, lat = 0.0, lon = 0.0, alt = if (s in 90..150) 10.0 else 0.0)
+        }
+        for (interval in listOf(1, 10)) {
+            val (gain, loss) = elevationChange(step(interval))!!
+            assertEquals("every $interval s", 10.0, gain, 1e-9)
+            assertEquals("every $interval s", 10.0, loss, 1e-9)
+        }
     }
 
     @Test

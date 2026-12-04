@@ -71,8 +71,12 @@ a request inside that window answers the same but sends nothing, and the previou
 - An activity that is not visible answers 404, exactly like a missing one; so do its track, kudos
   and comments. Feed, profile lists and notifications apply the same rules.
 - Tracks for non-owners are filtered before they leave the API: points within the owner's
-  `hideStartFinishM` of the first and of the last point are removed, points inside any of the
-  owner's privacy zones are removed (PostGIS `ST_DWithin`), and accuracy/speed fields are dropped.
+  `hideStartFinishM` of the first and of the last point are removed (and of the first and last point
+  of the segments with more than one point, so a lone stray fix at either end cannot move the cut),
+  points inside any of the owner's privacy zones are removed (PostGIS `ST_DWithin`), and the time,
+  accuracy and speed fields are dropped (`PublicTrackPointDto`). Point times would undo the cut: with
+  `startTime` and `elapsedTimeS` they tell how long, and so how far, the real start and finish lie
+  from the first and last visible points.
   Each of these circles is centred off the real spot by a secret random shift, so the cut edge does not
   reveal the spot, and grows by that shift, so the circle the user chose is always fully removed. A
   zone's shift is a quarter to half its radius (per zone). The start/finish shift is per user, 50–100 m
@@ -88,6 +92,7 @@ ActivityDto     = {id, type, title, description, startTime, zoneId, distanceM?, 
                    elevGainM?, elevLossM?, maxSpeedMps?, visibility, source, gymSets: [GymSetDto], updatedAt}
 GymSetDto       = {setIndex, exercise, reps, weightKg?}
 TrackPointDto   = {time, lat, lon, alt?, hAccuracy?, vAccuracy?, speed?, segment}
+PublicTrackPointDto = {lat, lon, alt?, segment}   (another user's track)
 RemoteActivity  = {id, version, deleted, hasTrack, activity: ActivityDto?}   (activity is null when deleted)
 ```
 
@@ -99,7 +104,7 @@ RemoteActivity  = {id, version, deleted, hasTrack, activity: ActivityDto?}   (ac
 | PUT | `/api/v1/activities/{id}` | `{activity: ActivityDto, baseVersion: number?, points: [TrackPointDto]?}` | 200 `{id, version}` |
 | DELETE | `/api/v1/activities/{id}` | — | 204, idempotent (keeps a tombstone; deleting it again is 204); 404 for an unknown id |
 | GET | `/api/v1/activities/{id}` | — | `ActivityDto` (owner or visible) else 404 |
-| GET | `/api/v1/activities/{id}/track` | — | `[TrackPointDto]`: raw for the owner, filtered for others, 404 when not visible |
+| GET | `/api/v1/activities/{id}/track` | — | `[TrackPointDto]` (raw) for the owner, `[PublicTrackPointDto]` (filtered) for others, 404 when not visible |
 | GET | `/api/v1/sync/changes?cursor=&limit=` | — | `{items: [RemoteActivity], nextCursor, hasMore}`: the caller's own activities changed after `cursor`, oldest change first; `limit` ≤ 500 (default 200); no cursor = everything |
 
 PUT rules:

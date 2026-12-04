@@ -17,11 +17,14 @@ internal const val MOVING_SPEED_MPS = 0.5
 /** Max speed is averaged over at least this long so a single noisy fix cannot set it. */
 internal const val MAX_SPEED_WINDOW_MS = 10_000L
 
-/** Centered moving average over this many altitude samples removes GPS altitude jitter... */
-internal const val ELEVATION_SMOOTHING_POINTS = 5
+/**
+ * Altitude is averaged over this long, centred on each fix. A window in time, not in fixes: GPS altitude wanders by
+ * metres over tens of seconds, which five fixes at 1 Hz (5 s) never smoothed away...
+ */
+internal const val ELEVATION_SMOOTHING_MS = 30_000L
 
-/** ...and climbs or descents smaller than this (hysteresis) are ignored as noise. */
-internal const val ELEVATION_THRESHOLD_M = 3.0
+/** ...and climbs or descents smaller than this (hysteresis) are ignored as the drift that is left. */
+internal const val ELEVATION_THRESHOLD_M = 5.0
 
 /** Great-circle distance in meters. */
 fun haversineM(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
@@ -82,10 +85,8 @@ fun computeStats(points: List<TrackPoint>): TrackStats {
             }
         }
 
-        val altitudes = segment.mapNotNull { it.alt }
-        if (altitudes.size >= 2) {
+        elevationChange(segment)?.let { (g, l) ->
             hasElevation = true
-            val (g, l) = elevationChange(altitudes)
             gain += g
             loss += l
         }
@@ -173,25 +174,31 @@ private fun segments(points: List<TrackPoint>): List<List<TrackPoint>> {
     return result
 }
 
-/** (gain, loss) in meters after smoothing and hysteresis. */
-internal fun elevationChange(altitudes: List<Double>): Pair<Double, Double> {
-    val half = ELEVATION_SMOOTHING_POINTS / 2
-    fun smoothed(i: Int): Double {
-        val from = max(0, i - half)
-        val to = min(altitudes.lastIndex, i + half)
-        var sum = 0.0
-        for (k in from..to) sum += altitudes[k]
-        return sum / (to - from + 1)
+/** (gain, loss) in meters of the fixes with an altitude, in time order, after smoothing and hysteresis; null below two. */
+internal fun elevationChange(points: List<TrackPoint>): Pair<Double, Double>? {
+    val samples = points.filter { it.alt != null }
+    if (samples.size < 2) return null
+    // Centred moving average over ELEVATION_SMOOTHING_MS: a running sum over the fixes in [time - half, time + half].
+    val half = ELEVATION_SMOOTHING_MS / 2
+    val smoothedAlt = DoubleArray(samples.size)
+    var from = 0
+    var to = -1
+    var sum = 0.0
+    for (i in samples.indices) {
+        val time = samples[i].time
+        while (to + 1 < samples.size && samples[to + 1].time <= time + half) sum += samples[++to].alt!!
+        while (samples[from].time < time - half) sum -= samples[from++].alt!!
+        smoothedAlt[i] = sum / (to - from + 1)
     }
     // Hysteresis on turning points: a climb or descent counts in full (valley to peak) once it
     // exceeds the threshold, so steady climbs are not truncated and sub-threshold wobble never counts.
     var gain = 0.0
     var loss = 0.0
-    var anchor = smoothed(0) // last confirmed turning point
+    var anchor = smoothedAlt[0] // last confirmed turning point
     var extreme = anchor // highest (climbing) or lowest (descending) value since the anchor
     var direction = 0 // 1 climbing, -1 descending, 0 not yet beyond the threshold
-    for (i in 1..altitudes.lastIndex) {
-        val value = smoothed(i)
+    for (i in 1..samples.lastIndex) {
+        val value = smoothedAlt[i]
         when (direction) {
             0 -> if (abs(value - anchor) >= ELEVATION_THRESHOLD_M) {
                 direction = if (value > anchor) 1 else -1

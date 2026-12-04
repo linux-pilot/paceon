@@ -52,6 +52,12 @@ class SocialApiTest {
         assertEquals("/api/v1/notifications", server.takeRequest().url.encodedPath)
     }
 
+    @Test fun decodesAnotherUsersTrackWithoutTimes() = runBlocking {
+        server.enqueue(MockResponse(code = 200, body = """[{"lat":52.0,"lon":13.0,"alt":null,"segment":1}]"""))
+        val point = api.track("x").single()
+        assertEquals(TrackPointDto(time = 0, lat = 52.0, lon = 13.0, segment = 1), point)
+    }
+
     @Test fun followIsBodylessPut() = runBlocking {
         server.enqueue(MockResponse(code = 200, body = """{"status":"ACCEPTED"}"""))
         assertEquals(FollowStatus.ACCEPTED, api.follow("u").status)

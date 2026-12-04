@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Put, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiExtraModels, ApiOkResponse, ApiQuery, ApiTags, getSchemaPath } from '@nestjs/swagger';
 import { AuthGuard, LimitQuery, PageSize, parseLimit, UserId, UuidParam } from '../common.js';
-import { ActivityDto, ChangesPage, PutActivityRequest, SyncResult, TrackPointDto } from './activities.dto.js';
+import { ActivityDto, ChangesPage, PublicTrackPointDto, PutActivityRequest, SyncResult, TrackPointDto } from './activities.dto.js';
 import { ActivitiesService } from './activities.service.js';
 
 /** Android asks for the default (core/network PaceonApi.changes). */
@@ -31,7 +31,12 @@ export class ActivitiesController {
   }
 
   @Get('activities/:id/track')
-  track(@UserId() userId: string, @Param('id', UuidParam) id: string): Promise<TrackPointDto[]> {
+  @ApiExtraModels(PublicTrackPointDto)
+  @ApiOkResponse({
+    description: 'The raw track for the owner; for others the filtered track without time, accuracy or speed',
+    schema: { type: 'array', items: { oneOf: [{ $ref: getSchemaPath(TrackPointDto) }, { $ref: getSchemaPath(PublicTrackPointDto) }] } },
+  })
+  track(@UserId() userId: string, @Param('id', UuidParam) id: string): Promise<TrackPointDto[] | PublicTrackPointDto[]> {
     return this.activities.track(userId, id);
   }
 

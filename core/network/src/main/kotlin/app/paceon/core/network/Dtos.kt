@@ -73,9 +73,10 @@ data class ActivityDto(
     val updatedAt: Long,
 ) : MeasuredActivity
 
+/** [time] is absent (0) in another user's track: the server drops it there (docs/API.md, privacy). */
 @Serializable
 data class TrackPointDto(
-    val time: Long,
+    val time: Long = 0,
     val lat: Double,
     val lon: Double,
     val alt: Double? = null,

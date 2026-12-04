@@ -75,8 +75,8 @@ Key decisions:
 - **No cloud backup** of app data (`allowBackup=false`): GPS tracks are personal data.
 - **Only reliable metrics are shown**: each activity type lists the statistics it can report
   (`ActivityType.metrics` in `core:model`); e.g. indoor activities never show elevation.
-- **Elevation gain/loss** uses a 5-sample moving average plus 3 m hysteresis, because raw GPS
-  altitude noise would otherwise inflate climbing.
+- **Elevation gain/loss** uses a 30-second moving average plus 5 m hysteresis, because raw GPS
+  altitude wanders by metres over tens of seconds and would otherwise inflate climbing.
 - **Analytics** group activities by their local start date in their own time zone; weeks start on
   the locale's first day of the week. Statistics are per activity type, and distance/elevation sum
   only for types that report them. Averages divide distance by the moving time of activities that

@@ -3,7 +3,7 @@ import { DataSource, EntityManager, In } from 'typeorm';
 import { advisoryLock, apiError, notFound } from '../common.js';
 import { User } from '../users.js';
 import { activityVisible } from '../visibility.js';
-import { ActivityDto, ChangesPage, PutActivityRequest, RemoteActivity, SyncResult, TrackPointDto } from './activities.dto.js';
+import { ActivityDto, ChangesPage, PublicTrackPointDto, PutActivityRequest, RemoteActivity, SyncResult, TrackPointDto } from './activities.dto.js';
 import { Activity, GymSet } from './activities.entities.js';
 import { FILTERED_TRACK_SQL, PointRow, RAW_TRACK_SQL, toPoint } from './privacy.js';
 import { checkTrack } from './track.js';
@@ -74,17 +74,16 @@ export class ActivitiesService {
     return toDto(activity, sets.get(id));
   }
 
-  async track(viewerId: string, id: string): Promise<TrackPointDto[]> {
+  async track(viewerId: string, id: string): Promise<TrackPointDto[] | PublicTrackPointDto[]> {
     const { activity, owner } = await this.visible(viewerId, id);
     if (!activity.hasTrack) return [];
     if (owner.id === viewerId) return this.rawTrack(id);
-    const rows: PointRow[] = await this.ds.query(FILTERED_TRACK_SQL, [id, owner.id]);
-    return rows.map((r) => toPoint(r, false));
+    return this.ds.query(FILTERED_TRACK_SQL, [id, owner.id]);
   }
 
   async rawTrack(id: string): Promise<TrackPointDto[]> {
     const rows: PointRow[] = await this.ds.query(RAW_TRACK_SQL, [id]);
-    return rows.map((r) => toPoint(r, true));
+    return rows.map(toPoint);
   }
 
   async changes(userId: string, cursor: string | undefined, limit: number): Promise<ChangesPage> {

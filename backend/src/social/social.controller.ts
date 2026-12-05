@@ -1,7 +1,7 @@
-import { applyDecorators, Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { applyDecorators, Body, Controller, Delete, Get, HttpCode, Injectable, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiQuery, ApiTags, ApiTooManyRequestsResponse } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
-import { AuthGuard, LimitQuery, PageSize, parseLimit, UserId, UserThrottlerGuard, UuidParam } from '../common.js';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { AuthGuard, LimitQuery, PageSize, parseLimit, UserId, UuidParam } from '../common.js';
 import {
   CommentDto,
   CommentPage,
@@ -25,6 +25,18 @@ const LONG_PAGE: PageSize = { fallback: 50, max: 100 };
 const USER_ACTIVITIES_PAGE: PageSize = { fallback: 20, max: 100 };
 const userLimit = LimitQuery(USERS_PAGE);
 const longLimit = LimitQuery(LONG_PAGE);
+
+/**
+ * Rate limit per signed-in user, not per IP: phones sharing an address (club Wi-Fi, carrier NAT) keep separate
+ * counters. Use it on a method of an `AuthGuard` controller, whose guard runs first and sets `userId`.
+ * Kept out of common.ts, which nearly every file imports: @nestjs/throttler cannot load in the plain unit tests.
+ */
+@Injectable()
+class UserThrottlerGuard extends ThrottlerGuard {
+  protected override async getTracker(req: Record<string, unknown>): Promise<string> {
+    return req.userId as string;
+  }
+}
 
 /** Writes that notify someone else: one account must not flood another's notifications. Per user, 30 a minute. */
 const NotifyingWrite = () =>

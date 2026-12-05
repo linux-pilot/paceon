@@ -34,7 +34,7 @@ import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
 
-private const val SYNC_NOW = "sync"
+internal const val SYNC_NOW = "sync"
 private const val SYNC_PERIODIC = "sync-periodic"
 
 private val Context.syncDataStore by preferencesDataStore(name = "sync")
@@ -63,24 +63,34 @@ internal class WorkSyncManager @Inject constructor(
     override fun start() {
         scope.launch {
             sessions.session.map { it != null }.distinctUntilChanged().collect { signedIn ->
-                if (!signedIn) return@collect
-                workManager.enqueueUniquePeriodicWork(
-                    SYNC_PERIODIC,
-                    ExistingPeriodicWorkPolicy.KEEP,
-                    PeriodicWorkRequestBuilder<SyncWorker>(6, TimeUnit.HOURS).setConstraints(constraints).build(),
-                )
-                requestSync() // after login and on app start
+                if (signedIn) scheduleAtStart()
             }
         }
     }
 
-    override fun requestSync() {
+    /**
+     * The periodic sync, and one now (after login and on app start). KEEP, not REPLACE: WorkManager itself starts the
+     * process to run a retry or the periodic sync, and replacing that job here would cancel it and restart its
+     * back-off at 30 s, so a server that is down would be retried every few minutes all night.
+     */
+    internal fun scheduleAtStart() {
+        workManager.enqueueUniquePeriodicWork(
+            SYNC_PERIODIC,
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<SyncWorker>(6, TimeUnit.HOURS).setConstraints(constraints).build(),
+        )
+        enqueueSync(ExistingWorkPolicy.KEEP)
+    }
+
+    // Replace, not keep: a local change or "Sync now" must not wait behind a run sitting in exponential backoff.
+    // A replaced run stops safely (one transaction per activity, cursor saved per page).
+    override fun requestSync() = enqueueSync(ExistingWorkPolicy.REPLACE)
+
+    private fun enqueueSync(policy: ExistingWorkPolicy) {
         if (sessions.session.value == null) return
-        // Replace, not append: a request must not wait behind a run sitting in exponential backoff.
-        // A replaced run stops safely (one transaction per activity, cursor saved per page).
         workManager.enqueueUniqueWork(
             SYNC_NOW,
-            ExistingWorkPolicy.REPLACE,
+            policy,
             OneTimeWorkRequestBuilder<SyncWorker>()
                 .setConstraints(constraints)
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)

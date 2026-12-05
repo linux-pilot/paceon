@@ -23,4 +23,5 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.okhttp.mockwebserver)
     androidTestImplementation(libs.retrofit.kotlinx.serialization)
+    androidTestImplementation(libs.androidx.work.testing)
 }

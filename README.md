@@ -136,7 +136,7 @@ Key decisions:
 | MapLibre Native Android (OpenGL ES variant) | Maps | BSD-2-Clause |
 | AndroidX DataStore, AndroidX Core | Settings storage, location/notification compat | Apache-2.0 |
 | OkHttp, Retrofit, Timber (via MapLibre) | Server API and tile downloads, logging | Apache-2.0 |
-| AndroidX WorkManager, Hilt Work | Background sync | Apache-2.0 |
+| AndroidX WorkManager, Hilt Work (work-testing in device tests only) | Background sync | Apache-2.0 |
 | Backend: NestJS, TypeORM, node-postgres, argon2, nodemailer, archiver, class-validator, @nestjs/swagger, @nestjs/jwt, @nestjs/throttler | Server (see `backend/package.json`) | MIT (nodemailer: MIT-0) |
 | Backend: PostgreSQL, PostGIS (Docker images) | Database, spatial queries | PostgreSQL License, GPL-2.0 |
 | Material Symbols / Material Icons (`ic_nav_*` in `app`, action icons in `feature/activities`) | Icons | Apache-2.0 |

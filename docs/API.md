@@ -204,7 +204,9 @@ PUBLIC profile, PRIVATE default activity visibility and `hideStartFinishM` 200.
   track fetched and best efforts computed; known and clean → metadata updated; known and dirty →
   kept (the next push resolves it by `updatedAt`). The cursor is saved after every page.
 - Sync runs in WorkManager (network required): after login, after local changes, on app start,
-  every 6 h, and on "Sync now". Only while signed in.
+  every 6 h, and on "Sync now". Only while signed in. Local changes and "Sync now" replace a sync
+  waiting in back-off; app start keeps a queued or running one, since WorkManager itself starts the
+  process for retries and replacing them would restart the back-off.
 - Logout keeps local activities and their sync state (versions, cursor), so signing in to the same
   account again continues incrementally. Signing in to a different account sets every activity to
   `dirty = 0, remote_version = null` (nothing is uploaded to it unasked; editing an activity uploads it

@@ -17,6 +17,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   keep separate limits.
 
 ### Fixed
+- Android: app start no longer replaces a sync that is queued or running. WorkManager starts the app's process for
+  sync retries and the 6-hour sync, so replacing the job there restarted its back-off at 30 s: with the server down,
+  the phone retried every few minutes all night instead of backing off.
 - Android: when an upload conflicts again after its conflict was resolved (edited on another device meanwhile), the
   activity waits for the next sync instead of failing the run, so the other uploads and the download still happen.
 - Backend: the feed selects activities by the owners the caller follows, so it reads only their activities through

@@ -18,7 +18,8 @@ rotates again (a retry whose answer was lost). Later, it rotates again only whil
 after it was ever used (the answer was lost and the phone stayed offline); those unused later tokens
 are revoked. Once a later token was used, it counts as leaked and revokes the whole session (token
 family). So does presenting one of those revoked, never-used later tokens: the client whose answer was
-lost never had it, so the "retry" was someone else holding the old token. Auth endpoints (except `/auth/refresh` and `/auth/logout`) and `DELETE /me` are rate limited (10 requests/min/IP, 429). Everything except `/auth/*` needs
+lost never had it, so the "retry" was someone else holding the old token. Auth endpoints (except `/auth/refresh` and `/auth/logout`) and `DELETE /me` are rate limited (10 requests/min/IP, 429). Following and commenting, which notify
+someone else, are limited to 30 requests/min per account (429). Everything except `/auth/*` needs
 `Authorization: Bearer <accessToken>`.
 
 | Method | Path | Body | Result |
@@ -196,6 +197,9 @@ PUBLIC profile, PRIVATE default activity visibility and `hideStartFinishM` 200.
   or 404 (owned by another account) becomes `dirty = 0` and stays on this device only, so its track
   is not re-sent every run; editing it queues it again. Either way
   the run continues with the next one. The Android forms cap texts at the server's limits.
+- Conflict (409): the newer copy by `updatedAt` wins. When the local copy is newer it is PUT again
+  against the server's version; if that conflicts too (edited elsewhere meanwhile), it stays dirty for
+  the next run and this run continues.
 - Pull: changes after the stored cursor; deleted → removed locally; unknown → inserted clean, its
   track fetched and best efforts computed; known and clean → metadata updated; known and dirty →
   kept (the next push resolves it by `updatedAt`). The cursor is saved after every page.

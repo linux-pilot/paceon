@@ -2,8 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import { ActivitiesService } from '../activities/activities.service.js';
 import { apiError, epochUsSql, keysetPage, notFound, usToMs } from '../common.js';
-import { NotificationType } from '../domain.js';
-import { activityVisibleSql, followsSql } from '../visibility.js';
+import { FollowStatus, NotificationType } from '../domain.js';
+import { activityVisibleSql } from '../visibility.js';
 import { CommentDto, CommentPage, FeedItem, FeedPage, UserSummaryPage } from './social.dto.js';
 import { notify, SummaryRow, summarySql, toSummary, userPage } from './social.queries.js';
 
@@ -44,9 +44,13 @@ export class FeedService {
     private readonly activities: ActivitiesService,
   ) {}
 
-  /** The caller's own activities and those of users they follow, newest first. */
+  /**
+   * The caller's own activities and those of users they follow, newest first. Selected by owner (`IN`), not as
+   * "mine OR followed" per row: the planner then reads only those owners' activities via activities_list_idx
+   * instead of every activity on the server.
+   */
   feed(viewerId: string, cursor: string | undefined, limit: number): Promise<FeedPage> {
-    const where = `(a.user_id = $1 OR ${followsSql('$1', 'a.user_id')})`;
+    const where = `a.user_id IN (SELECT $1::uuid UNION ALL SELECT followee_id FROM follows WHERE follower_id = $1 AND status = '${FollowStatus.ACCEPTED}')`;
     return this.page(where, [viewerId], cursor, limit);
   }
 

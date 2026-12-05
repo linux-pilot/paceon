@@ -1,6 +1,7 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { AuthGuard, LimitQuery, PageSize, parseLimit, UserId, UuidParam } from '../common.js';
+import { applyDecorators, Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiQuery, ApiTags, ApiTooManyRequestsResponse } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { AuthGuard, LimitQuery, PageSize, parseLimit, UserId, UserThrottlerGuard, UuidParam } from '../common.js';
 import {
   CommentDto,
   CommentPage,
@@ -24,6 +25,14 @@ const LONG_PAGE: PageSize = { fallback: 50, max: 100 };
 const USER_ACTIVITIES_PAGE: PageSize = { fallback: 20, max: 100 };
 const userLimit = LimitQuery(USERS_PAGE);
 const longLimit = LimitQuery(LONG_PAGE);
+
+/** Writes that notify someone else: one account must not flood another's notifications. Per user, 30 a minute. */
+const NotifyingWrite = () =>
+  applyDecorators(
+    Throttle({ default: { limit: 30, ttl: 60_000 } }),
+    UseGuards(UserThrottlerGuard),
+    ApiTooManyRequestsResponse({ description: 'More than 30 of these requests in a minute' }),
+  );
 
 @ApiTags('social')
 @ApiBearerAuth()
@@ -60,6 +69,7 @@ export class SocialController {
   }
 
   @Put('users/:userId/follow')
+  @NotifyingWrite()
   follow(@UserId() viewerId: string, @Param('userId', UuidParam) userId: string): Promise<FollowResult> {
     return this.social.follow(viewerId, userId);
   }
@@ -174,6 +184,7 @@ export class FeedController {
   }
 
   @Post('activities/:id/comments')
+  @NotifyingWrite()
   addComment(@UserId() viewerId: string, @Param('id', UuidParam) id: string, @Body() body: NewComment): Promise<CommentDto> {
     return this.feed.addComment(viewerId, id, body.text);
   }

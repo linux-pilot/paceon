@@ -191,6 +191,28 @@ class SyncEngineTest {
     }
 
     @Test
+    fun conflictAgainOnRetry_staysDirty_restOfRunContinues() = runBlocking {
+        db.activityDao().upsert(activity("a", updatedAt = 2_000, remoteVersion = 1))
+        db.activityDao().upsert(activity("b"))
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.url.encodedPath) {
+                // Edited on another device before each of our attempts: every PUT conflicts.
+                "/api/v1/activities/a" -> conflict(RemoteActivity("a", 3, false, false, dto("a", updatedAt = 1_500, title = "Server")))
+                "/api/v1/activities/b" -> ok(SyncResult.serializer(), SyncResult("b", 1))
+                else -> ok(ChangesPage.serializer(), ChangesPage(emptyList(), nextCursor = "c1", hasMore = false))
+            }
+        }
+
+        engine.sync() // does not throw
+
+        val local = db.activityDao().getById("a")!!
+        assertTrue("left for the next run", local.dirty)
+        assertEquals("Run", local.title)
+        assertFalse("the next upload still ran", db.activityDao().getById("b")!!.dirty)
+        assertEquals("the pull still ran", "c1", store.cursor())
+    }
+
+    @Test
     fun conflict_serverNewer_takesServerCopy() = runBlocking {
         db.activityDao().upsert(activity("a", updatedAt = 1_000, remoteVersion = 1))
         val serverCopy = dto("a", updatedAt = 3_000, title = "Server").copy(gymSets = listOf(GymSetDto(0, "Squat", 5, 100.0)))

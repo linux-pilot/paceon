@@ -768,6 +768,19 @@ describe('social', () => {
     expect((await by(fan).get(`/feed/${run.id}`).expect(200)).body.commentCount).toBe(1);
   });
 
+  it('limits comments to 30 a minute per account, not per IP', async () => {
+    const owner = await signUp();
+    const spammer = await signUp();
+    const fan = await signUp();
+    const run = activity();
+    await put(owner, { activity: run }).expect(200);
+
+    for (let i = 0; i < 30; i++) await by(spammer).post(`/activities/${run.id}/comments`).send({ text: `Spam ${i}` }).expect(201);
+    await by(spammer).post(`/activities/${run.id}/comments`).send({ text: 'One more' }).expect(429);
+    // Same test client, so the same IP: its own counter.
+    await by(fan).post(`/activities/${run.id}/comments`).send({ text: 'Nice run' }).expect(201);
+  });
+
   it('removes kudos, comments and their notifications when an activity is tombstoned', async () => {
     const owner = await signUp();
     const fan = await signUp();

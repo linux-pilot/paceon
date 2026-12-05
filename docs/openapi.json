@@ -862,6 +862,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "More than 30 of these requests in a minute"
           }
         },
         "security": [
@@ -1487,6 +1490,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "More than 30 of these requests in a minute"
           }
         },
         "security": [

@@ -91,8 +91,14 @@ class SyncEngine @Inject constructor(
                     if (serverCopy == null || serverCopy.updatedAt >= activity.updatedAt) {
                         return applyRemote(server, takeOverUpdatedAt = activity.updatedAt)
                     }
-                    // Ours is newer. Another conflict fails the run; the next run resolves it again.
-                    api.putActivity(id, PutActivityRequest(dto, server.version, points))
+                    // Ours is newer. If it changed on the server yet again meanwhile, it stays dirty for the next run
+                    // to resolve; the rest of this run (other uploads, the pull) continues.
+                    try {
+                        api.putActivity(id, PutActivityRequest(dto, server.version, points))
+                    } catch (again: HttpException) {
+                        if (again.code() == 409) return
+                        throw again
+                    }
                 }
                 // Rejected for good (validation, a body too large for the server or its proxy, or an id owned by
                 // another account): keep it on this device without re-uploading its track every run, until it is

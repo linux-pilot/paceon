@@ -12,8 +12,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Backend: the hidden start/finish circles are also cut around the ends of the track's multi-point segments, so a
   lone stray first or last fix (a cold-start GPS fix, a wrong Wi-Fi position) no longer moves the cut off the real
   start or finish.
+- Backend: following and commenting are limited to 30 requests a minute per account (429), so one account can no
+  longer flood another's notifications with comments. Counted per account, not per IP, so phones on shared Wi-Fi
+  keep separate limits.
 
 ### Fixed
+- Android: when an upload conflicts again after its conflict was resolved (edited on another device meanwhile), the
+  activity waits for the next sync instead of failing the run, so the other uploads and the download still happen.
+- Backend: the feed selects activities by the owners the caller follows, so it reads only their activities through
+  the per-user index instead of scanning every activity on the server (0.3 ms instead of 25 ms with 100k activities).
 - Android: elevation gain and loss smooth altitude over 30 seconds instead of five fixes, with a 5 m instead of
   3 m threshold, so slow GPS altitude drift on flat routes no longer counts as climbing. Applies to activities
   saved, imported or synced from now on; stored activities keep their values.

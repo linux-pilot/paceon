@@ -11,6 +11,7 @@ import {
 import { isUUID } from 'class-validator';
 import { JwtService } from '@nestjs/jwt';
 import { ApiQuery } from '@nestjs/swagger';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { DataSource, EntityManager } from 'typeorm';
 
@@ -174,6 +175,17 @@ export class AuthGuard implements CanActivate {
     if (!rows.length) throw unauthorized();
     req.userId = sub;
     return true;
+  }
+}
+
+/**
+ * Rate limit per signed-in user, not per IP: phones sharing an address (club Wi-Fi, carrier NAT) keep separate
+ * counters. Use it on a method of an `AuthGuard` controller, whose guard runs first and sets `userId`.
+ */
+@Injectable()
+export class UserThrottlerGuard extends ThrottlerGuard {
+  protected override async getTracker(req: Record<string, unknown>): Promise<string> {
+    return req.userId as string;
   }
 }
 

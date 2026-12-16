@@ -64,6 +64,16 @@ than publish an unsigned APK:
 
 Every release must be signed with the same key, or it will not install over the previous one.
 
+The app updates itself from these releases (Settings → Updates; `core:update`). It reads
+`releases/latest` of `UPDATE_REPOSITORY` (`linux-pilot/paceon`; forks change it in
+`core/update/.../Releases.kt`), so the repository must be public and each release must carry exactly one
+`.apk` asset. Before installing it checks the asset's size and GitHub's SHA-256 digest, that the APK is
+`app.paceon` with a higher `versionCode`, and Android checks the signature. With "Automatic updates" on, a
+daily job checks while the phone is idle on an unmetered network, never while a recording is open. The first
+self-update asks the user to allow "Install unknown apps" for Paceon and to confirm; on Android 12+ later
+updates install without a prompt, since Paceon installed the current version itself. Debug builds do not
+update (different signing key).
+
 The Gradle distribution is pinned by checksum in `gradle/wrapper/gradle-wrapper.properties`;
 all dependency versions live in `gradle/libs.versions.toml`.
 
@@ -81,13 +91,14 @@ Native Android, Kotlin, Jetpack Compose + Material 3, MVVM, Hilt for dependency 
 | `core:data` | `ActivityRepository` (local source of truth, GPX/TCX/FIT import keeping the original file, export, planned workouts); `SettingsRepository` (DataStore); `AccountRepository`, sync, `SocialRepository` (online-only follows, feed, kudos, comments, notifications) |
 | `core:location` | `LocationSource` (platform `LocationManager`), `Recorder` state machine, `RecordingService` (location foreground service) |
 | `core:maps` | `RouteMap`: MapLibre map with route segments and position |
+| `core:update` | Self-update from this repository's GitHub releases: `Updater` (check, download, verify, `PackageInstaller`), daily `UpdateWorker` |
 | `core:network` | Paceon server API (Retrofit, kotlinx.serialization), Keystore-encrypted token store, token refresh |
 | `feature:activities` | Activity list, details with route map, manual create/edit (incl. gym sets), import/export UI, training calendar and planned workouts |
 | `feature:auth` | Sign in (server address), registration, password reset |
 | `feature:analytics` | Home ("Overview" dashboard with week/month/year/all-time totals and averages; "Feed" tab and top-bar actions supplied by the app) and Analytics (trends per type, personal records) |
 | `feature:profile` | Own profile and photo, privacy settings and zones, sync status, data export, sign out, account deletion |
 | `feature:recording` | Record screen: permissions, GPS status, live stats and map, pause/resume/finish |
-| `feature:settings` | Account entry, theme and accent, map style URL, GPS interval |
+| `feature:settings` | Account entry, theme and accent, map style URL, GPS interval, updates |
 | `feature:social` | Feed, activity details with kudos and comments, user profiles with follow requests, followers/following lists, people search, follow requests, notifications |
 | `backend/` | Optional self-hostable server: NestJS, PostgreSQL + PostGIS, Docker Compose ([backend/README.md](backend/README.md), API in [docs/API.md](docs/API.md)) |
 | `build-logic` | Gradle convention plugins shared by all modules |

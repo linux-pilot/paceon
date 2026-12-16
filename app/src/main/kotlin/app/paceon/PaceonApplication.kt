@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import app.paceon.core.data.SyncManager
+import app.paceon.core.update.Updater
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 
@@ -13,9 +14,12 @@ class PaceonApplication : Application(), Configuration.Provider {
 
     @Inject lateinit var syncManager: SyncManager
 
+    @Inject lateinit var updater: Updater
+
     override fun onCreate() {
         super.onCreate()
         syncManager.start()
+        updater.start()
     }
 
     override val workManagerConfiguration: Configuration

@@ -21,4 +21,20 @@
     <string name="accent_lilac">Lilac</string>
     <string name="accent_mint">Mint</string>
     <string name="accent_peach">Peach</string>
+    <string name="updates_section">Updates</string>
+    <string name="update_current_version">Paceon %1$s</string>
+    <string name="update_debug_build">This is a debug build. Updates install only over release builds, which are signed with the release key.</string>
+    <string name="auto_update">Automatic updates</string>
+    <string name="auto_update_hint">Once a day, while the phone is idle on Wi-Fi, Paceon checks its GitHub releases and installs a new version. Never during a recording. GitHub sees your IP address when Paceon checks.</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking GitHub…</string>
+    <string name="update_up_to_date">You have the latest version.</string>
+    <string name="update_available">Paceon %1$s is available</string>
+    <string name="update_install">Download and install (%1$d MB)</string>
+    <string name="update_downloading">Downloading Paceon %1$s…</string>
+    <string name="update_installing">Installing Paceon %1$s. Confirm in the dialog if Android asks; Paceon restarts when it is done.</string>
+    <string name="update_failed_network">Could not get Paceon\'s releases from GitHub. Check your connection and try again.</string>
+    <string name="update_failed_invalid">The download did not match the release and was discarded.</string>
+    <string name="update_failed_recording">Finish or discard the open recording first: installing restarts Paceon.</string>
+    <string name="update_failed_install">Android could not install the update.</string>
 </resources>

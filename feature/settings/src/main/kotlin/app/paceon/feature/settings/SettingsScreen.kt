@@ -31,7 +31,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Switch
+import app.paceon.core.update.UpdateFailure
+import app.paceon.core.update.UpdateState
+import app.paceon.core.update.Updater
+import app.paceon.core.update.AvailableUpdate
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -79,7 +86,20 @@ fun NavGraphBuilder.settingsScreen(onSignIn: () -> Unit, onOpenProfile: () -> Un
 internal class SettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
     account: AccountRepository,
+    private val updater: Updater,
 ) : ViewModel() {
+    val currentVersion: String = updater.currentVersion
+    val updatesSupported: Boolean = updater.supported
+    val updateState: StateFlow<UpdateState> = updater.state
+    val autoUpdate: StateFlow<Boolean> = updater.autoUpdate.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    fun setAutoUpdate(enabled: Boolean) {
+        viewModelScope.launch { updater.setAutoUpdate(enabled) }
+    }
+
+    fun checkForUpdate() = updater.checkNow()
+
+    fun installUpdate(update: AvailableUpdate) = updater.installNow(update)
     val session: StateFlow<Session?> = account.session
     val mapStyleUrl: StateFlow<String?> = settings.mapStyleUrl.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val gpsIntervalS: StateFlow<Int?> = settings.gpsIntervalS.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -176,8 +196,80 @@ internal fun SettingsScreen(onSignIn: () -> Unit, onOpenProfile: () -> Unit, vie
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            UpdatesSection(viewModel)
         }
     }
+}
+
+@Composable
+private fun UpdatesSection(viewModel: SettingsViewModel) {
+    val autoUpdate by viewModel.autoUpdate.collectAsStateWithLifecycle()
+    val state by viewModel.updateState.collectAsStateWithLifecycle()
+    CardSection(stringResource(R.string.updates_section)) {
+        Text(stringResource(R.string.update_current_version, viewModel.currentVersion), style = MaterialTheme.typography.titleMedium)
+        if (!viewModel.updatesSupported) {
+            Text(stringResource(R.string.update_debug_build), style = MaterialTheme.typography.bodyMedium)
+            return@CardSection
+        }
+        Row(
+            Modifier.fillMaxWidth().toggleable(autoUpdate, role = Role.Switch, onValueChange = viewModel::setAutoUpdate),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.auto_update), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            Switch(checked = autoUpdate, onCheckedChange = null)
+        }
+        Text(
+            stringResource(R.string.auto_update_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        when (val s = state) {
+            UpdateState.Idle -> Button(onClick = viewModel::checkForUpdate) { Text(stringResource(R.string.update_check)) }
+            UpdateState.Checking -> {
+                Text(stringResource(R.string.update_checking), style = MaterialTheme.typography.bodyMedium)
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+            UpdateState.UpToDate -> {
+                Text(stringResource(R.string.update_up_to_date), style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = viewModel::checkForUpdate) { Text(stringResource(R.string.update_check)) }
+            }
+            is UpdateState.Available -> UpdateOffer(s.update, null, viewModel::installUpdate)
+            is UpdateState.Downloading -> {
+                Text(stringResource(R.string.update_downloading, s.update.version), style = MaterialTheme.typography.bodyMedium)
+                LinearProgressIndicator(progress = { s.progress }, modifier = Modifier.fillMaxWidth())
+            }
+            is UpdateState.Installing ->
+                Text(stringResource(R.string.update_installing, s.update.version), style = MaterialTheme.typography.bodyMedium)
+            is UpdateState.Failed -> {
+                val message = stringResource(
+                    when (s.reason) {
+                        UpdateFailure.NETWORK -> R.string.update_failed_network
+                        UpdateFailure.INVALID_APK -> R.string.update_failed_invalid
+                        UpdateFailure.RECORDING -> R.string.update_failed_recording
+                        UpdateFailure.INSTALL -> R.string.update_failed_install
+                    },
+                )
+                val update = s.update
+                if (update != null) {
+                    UpdateOffer(update, message, viewModel::installUpdate)
+                } else {
+                    Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                    Button(onClick = viewModel::checkForUpdate) { Text(stringResource(R.string.update_check)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateOffer(update: AvailableUpdate, error: String?, onInstall: (AvailableUpdate) -> Unit) {
+    Text(stringResource(R.string.update_available, update.version), style = MaterialTheme.typography.titleMedium)
+    if (update.notes.isNotEmpty()) {
+        Text(update.notes.take(600), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (error != null) Text(error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+    val megabytes = (update.sizeBytes + 999_999) / 1_000_000
+    AccentButton(stringResource(R.string.update_install, megabytes), { onInstall(update) }, height = 48.dp)
 }
 
 @Composable

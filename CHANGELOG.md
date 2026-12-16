@@ -5,7 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-17
+
 ### Added
+- Automatic updates from Paceon's GitHub releases (Settings → Updates). "Check for updates" shows a newer
+  release and its notes; "Download and install" downloads the APK, checks its size, GitHub's SHA-256 digest,
+  package name and version, and hands it to Android's installer. With "Automatic updates" on (the default), a
+  daily background job does the same while the phone is idle on Wi-Fi. It never installs while a recording is
+  open. The first update asks you to allow "Install unknown apps" for Paceon; on Android 12+ later updates
+  install without asking. Updating from 1.0.0 is manual once: 1.0.0 has no updater.
 - Release workflow: pushing a `vX.Y.Z` tag builds a signed release APK and publishes it as a GitHub release.
 
 ## [1.0.0] - 2026-12-17

@@ -13,8 +13,8 @@ android {
 
     defaultConfig {
         applicationId = "app.paceon"
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
     }
 
     // Release signing comes from keystore.properties (git-ignored, see README). Without it the release
@@ -46,6 +46,7 @@ dependencies {
     implementation(project(":core:data"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:maps"))
+    implementation(project(":core:update"))
     implementation(project(":feature:activities"))
     implementation(project(":feature:analytics"))
     implementation(project(":feature:auth"))

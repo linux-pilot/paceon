@@ -28,6 +28,17 @@ echo "sdk.dir=$HOME/Library/Android/sdk" > local.properties   # macOS default pa
 ./gradlew installDebug                  # install on a connected device/emulator
 ./gradlew lint testDebugUnitTest        # what CI runs, plus assembleDebug
 ./gradlew connectedDebugAndroidTest     # instrumented tests (device/emulator required; CI runs core:database)
+./gradlew assembleRelease               # app/build/outputs/apk/release/app-release.apk
+```
+
+Release builds are signed only when a git-ignored `keystore.properties` sits at the repository root
+(otherwise the APK is unsigned):
+
+```properties
+storeFile=/absolute/path/to/release.jks
+storePassword=...
+keyAlias=...
+keyPassword=...
 ```
 
 The Gradle distribution is pinned by checksum in `gradle/wrapper/gradle-wrapper.properties`;

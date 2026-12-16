@@ -5,6 +5,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-17
+
+First release. The Android APK is attached to the GitHub release.
+
 ### Security
 - Backend: another user's track no longer carries point times (`PublicTrackPointDto`: lat, lon, alt, segment).
   With the activity's start and elapsed time they told how long, and so how far, the real start and finish lay

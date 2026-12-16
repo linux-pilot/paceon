@@ -23,6 +23,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import retrofit2.HttpException
 import java.io.File
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -56,6 +57,7 @@ class SyncEngine @Inject constructor(
                 api.deleteActivity(id)
             } catch (e: HttpException) {
                 if (e.code() != 404) throw e
+                e.requireFromApi()
             }
             pendingDeletionDao.delete(id)
         }
@@ -102,8 +104,10 @@ class SyncEngine @Inject constructor(
                 }
                 // Rejected for good (validation, a body too large for the server or its proxy, or an id owned by
                 // another account): keep it on this device without re-uploading its track every run, until it is
-                // edited again. The rest of the run continues.
+                // edited again. The rest of the run continues. A 400 or 404 counts only from the API itself (see
+                // requireFromApi); a proxy's 413 is a real size limit.
                 400, 404, 413 -> {
+                    if (e.code() != 413) e.requireFromApi()
                     Log.w(TAG, "Server rejected activity $id", e)
                     return activityDao.markLocalOnly(id, activity.updatedAt)
                 }
@@ -160,6 +164,16 @@ class SyncEngine @Inject constructor(
         }
         original?.let { withContext(Dispatchers.IO) { File(context.filesDir, it).delete() } }
     }
+}
+
+/**
+ * Throws unless the error carries the API's JSON body. A reverse proxy answers with its own page instead, e.g.
+ * Traefik's plain-text "404 page not found" while the API container restarts; taken as final, it would drop queued
+ * deletions and park uploads for good. As an [IOException] it is retried like the server being unreachable.
+ * Reads the error body.
+ */
+private fun HttpException.requireFromApi() {
+    if (apiError() == null) throw IOException("HTTP ${code()} did not come from the Paceon API (a proxy?)", this)
 }
 
 private fun ActivityEntity.toDto(sets: List<GymSetEntity>) = ActivityDto(

@@ -17,6 +17,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   keep separate limits.
 
 ### Fixed
+- Android: a 400 or 404 from a reverse proxy instead of the Paceon API (e.g. Traefik's "404 page not found" while
+  the API container restarts) no longer counts as the server's answer. It cleared queued deletions, so an activity
+  deleted on the phone stayed on the server and visible to followers, and parked pending uploads as local-only for
+  good. Only the API's own JSON error is final now; anything else is retried like an unreachable server.
+- Android: buffered GPS points reach the database within 10 s even when no new fix arrives (a tunnel) or the
+  phone clock moved back during a pause; before, they could wait in memory for the next 10 points.
 - Android: app start no longer replaces a sync that is queued or running. WorkManager starts the app's process for
   sync retries and the 6-hour sync, so replacing the job there restarted its back-off at 30 s: with the server down,
   the phone retried every few minutes all night instead of backing off.

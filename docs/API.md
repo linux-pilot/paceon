@@ -196,7 +196,9 @@ PUBLIC profile, PRIVATE default activity visibility and `hideStartFinishM` 200.
   204 or 404 clears them. A PUT answered 400 (invalid), 413 (too large for the server or its proxy)
   or 404 (owned by another account) becomes `dirty = 0` and stays on this device only, so its track
   is not re-sent every run; editing it queues it again. Either way
-  the run continues with the next one. The Android forms cap texts at the server's limits.
+  the run continues with the next one. A 400 or 404 counts only with the API's JSON error body: a
+  reverse proxy's own page (e.g. Traefik's "404 page not found" while the API restarts) fails the run
+  as a network error and is retried. The Android forms cap texts at the server's limits.
 - Conflict (409): the newer copy by `updatedAt` wins. When the local copy is newer it is PUT again
   against the server's version; if that conflicts too (edited elsewhere meanwhile), it stays dirty for
   the next run and this run continues.

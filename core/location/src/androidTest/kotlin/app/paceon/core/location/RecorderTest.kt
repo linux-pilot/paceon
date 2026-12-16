@@ -177,6 +177,36 @@ class RecorderTest {
     }
 
     @Test
+    fun noMoreFixes_bufferedPointsStoredWithinFlushInterval() = runBlocking<Unit> {
+        val events = MutableSharedFlow<LocationEvent>(extraBufferCapacity = 64)
+        val location = object : LocationSource(context) {
+            override fun updates(intervalMs: Long): Flow<LocationEvent> = events
+        }
+        val recorder = Recorder(context, db, location, SettingsRepository(context), FakeSync())
+        recorder.state.first { it == RecordingState.Idle }
+        recorder.serviceRunning = true // the test app is not a Hilt app, so RecordingService could not get its Recorder
+
+        recorder.start(ActivityType.RUN, "Run")
+        val id = (recorder.state.first { it is RecordingState.Active } as RecordingState.Active).activityId
+        events.subscriptionCount.first { it > 0 }
+        // Fix times an hour in the past, as after the clock moved back: the flush must not rely on them.
+        val t0 = System.currentTimeMillis() - 3_600_000
+        val fixes = List(3) { i -> fix(i * 4.0, t0 + i * 1_000L) }
+        fixes.forEach { events.emit(LocationEvent.Fix(it)) }
+        recorder.state.first { (it as RecordingState.Active).position?.time == fixes.last().time }
+
+        // Then no fix at all (a tunnel): the points must still reach the database, without a pause.
+        var stored = 0
+        for (i in 0 until 30) {
+            stored = db.trackPointDao().getForActivity(id).size
+            if (stored == 3) break
+            delay(500)
+        }
+        assertEquals("stored within the 10 s flush interval (+2 s check)", 3, stored)
+        recorder.finish(save = false)
+    }
+
+    @Test
     fun startPauseResumeFinish_pauseStoresBufferedPoints_resumeStartsNewSegment() = runBlocking {
         val events = MutableSharedFlow<LocationEvent>(extraBufferCapacity = 64)
         val location = object : LocationSource(context) {

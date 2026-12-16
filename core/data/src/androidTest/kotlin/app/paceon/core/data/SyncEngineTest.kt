@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.database.PaceonDatabase
+import app.paceon.core.database.PendingDeletionEntity
 import app.paceon.core.database.RecordingSessionEntity
 import app.paceon.core.database.toEntity
 import app.paceon.core.model.ActivitySource
@@ -43,6 +44,7 @@ import org.junit.runner.RunWith
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.io.File
+import java.io.IOException
 import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
@@ -134,7 +136,7 @@ class SyncEngineTest {
     fun foreignId_404_staysLocalUntilEdited_evenAfterAccountChange() = runBlocking {
         db.activityDao().upsert(activity("a"))
         db.trackPointDao().insertAll(track(2).mapIndexed { seq, p -> p.toEntity("a", seq) })
-        server.enqueue(MockResponse.Builder().code(404).build())
+        server.enqueue(apiNotFound())
         server.enqueue(ok(ChangesPage.serializer(), ChangesPage(emptyList(), hasMore = false)))
 
         engine.sync()
@@ -144,6 +146,27 @@ class SyncEngineTest {
         val afterSwitch = db.activityDao().getById("a")!!
         assertFalse("never uploaded to another account unasked", afterSwitch.dirty)
         assertNull(afterSwitch.remoteVersion)
+    }
+
+    @Test
+    fun proxy404_keepsQueuedDeletionAndUpload_failsAsRetryable() = runBlocking {
+        db.activityDao().upsert(activity("a"))
+        db.pendingDeletionDao().insert(PendingDeletionEntity("gone"))
+        // Traefik while the API container restarts: plain text, not the API's JSON error.
+        val proxy404 = MockResponse.Builder().code(404).setHeader("Content-Type", "text/plain").body("404 page not found").build()
+        server.enqueue(proxy404)
+
+        val deleting = runCatching { engine.sync() }.exceptionOrNull()
+
+        assertTrue("retried by the worker like an unreachable server", deleting is IOException)
+        assertEquals(listOf("gone"), db.pendingDeletionDao().getAll())
+
+        db.pendingDeletionDao().delete("gone")
+        server.enqueue(proxy404)
+        val uploading = runCatching { engine.sync() }.exceptionOrNull()
+
+        assertTrue(uploading is IOException)
+        assertTrue("uploaded on the next run, not parked as local-only", db.activityDao().getById("a")!!.dirty)
     }
 
     @Test
@@ -283,7 +306,7 @@ class SyncEngineTest {
         assertEquals("never-uploaded ids may still exist remotely", listOf("a", "local"), db.pendingDeletionDao().getAll().sorted())
         assertEquals(2, sync.requests)
         server.enqueue(MockResponse.Builder().code(204).build())
-        server.enqueue(MockResponse.Builder().code(404).build())
+        server.enqueue(apiNotFound())
         server.enqueue(ok(ChangesPage.serializer(), ChangesPage(emptyList(), hasMore = false)))
 
         engine.sync()
@@ -296,6 +319,13 @@ class SyncEngineTest {
         .code(200)
         .setHeader("Content-Type", "application/json")
         .body(json.encodeToString(serializer, value))
+        .build()
+
+    /** The API's own 404 (an id owned by another account, or one it never had). */
+    private fun apiNotFound() = MockResponse.Builder()
+        .code(404)
+        .setHeader("Content-Type", "application/json")
+        .body(json.encodeToString(ApiError.serializer(), ApiError(404, message = "Not found")))
         .build()
 
     private fun conflict(server: RemoteActivity) = MockResponse.Builder()

@@ -115,6 +115,12 @@ class Recorder @Inject constructor(
     private var track: RecordingTrack? = null
     private var nextSeq = 0
     private val buffer = mutableListOf<TrackPointEntity>()
+
+    /** elapsedRealtime when the oldest buffered point was added: fix times may be shifted (see RecordingTrack.add). */
+    private var bufferedSince = 0L
+
+    /** [watchSignal] and new fixes both flush; one at a time keeps the stored and shown route in order. */
+    private val flushing = Mutex()
     private var locationJob: Job? = null
     private var lastFixAt = 0L
     private var interruptedWhileRecording = false
@@ -350,6 +356,8 @@ class Recorder @Inject constructor(
     private suspend fun watchSignal() {
         while (true) {
             delay(2_000)
+            // Also without new fixes (a tunnel, permission revoked), buffered points reach the database in time.
+            if (buffer.isNotEmpty() && SystemClock.elapsedRealtime() - bufferedSince >= FLUSH_MS) flush()
             val a = active ?: return
             if (a.gps != GpsStatus.DISABLED && SystemClock.elapsedRealtime() - lastFixAt > SIGNAL_LOST_MS) {
                 _state.value = a.copy(gps = GpsStatus.SEARCHING, currentSpeedMps = null)
@@ -367,7 +375,10 @@ class Recorder @Inject constructor(
                 val fix = event.point
                 lastFixAt = SystemClock.elapsedRealtime()
                 val point = currentTrack.add(fix)
-                if (point != null) buffer += point.toEntity(a.activityId, nextSeq++)
+                if (point != null) {
+                    if (buffer.isEmpty()) bufferedSince = lastFixAt
+                    buffer += point.toEntity(a.activityId, nextSeq++)
+                }
                 _state.value = a.copy(
                     distanceM = currentTrack.distanceM,
                     movingTimeS = currentTrack.movingTimeMs / 1000,
@@ -376,13 +387,13 @@ class Recorder @Inject constructor(
                     accuracyM = fix.hAccuracy,
                     position = point ?: a.position,
                 )
-                if (buffer.size >= FLUSH_POINTS || (buffer.isNotEmpty() && fix.time - buffer.first().time >= FLUSH_MS)) flush()
+                if (buffer.size >= FLUSH_POINTS || (buffer.isNotEmpty() && lastFixAt - bufferedSince >= FLUSH_MS)) flush()
             }
         }
     }
 
-    private suspend fun flush() {
-        if (buffer.isEmpty()) return
+    private suspend fun flush(): Unit = flushing.withLock {
+        if (buffer.isEmpty()) return@withLock
         val batch = buffer.toList()
         buffer.clear()
         try {

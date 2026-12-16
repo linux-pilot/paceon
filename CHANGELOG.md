@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+- Release workflow: pushing a `vX.Y.Z` tag builds a signed release APK and publishes it as a GitHub release.
+
 ## [1.0.0] - 2026-12-17
 
 First release. The Android APK is attached to the GitHub release.

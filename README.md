@@ -41,6 +41,29 @@ keyAlias=...
 keyPassword=...
 ```
 
+### Releases
+
+Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`: it checks that the tag matches `versionName`
+in `app/build.gradle.kts`, runs the unit tests, builds and signs the release APK, and publishes a GitHub
+release with `paceon-X.Y.Z.apk` and the version's `CHANGELOG.md` section as notes. Bump `versionName` and
+`versionCode` (Android refuses an update with a lower or equal `versionCode`) before tagging:
+
+```sh
+git tag -a v1.1.0 -m "Paceon 1.1.0" && git push origin v1.1.0
+```
+
+The workflow needs these repository secrets (Settings → Secrets and variables → Actions); it fails rather
+than publish an unsigned APK:
+
+| Secret | Value |
+| --- | --- |
+| `PACEON_KEYSTORE_BASE64` | the keystore, base64-encoded (`base64 -i release.jks`) |
+| `PACEON_KEYSTORE_PASSWORD` | `storePassword` |
+| `PACEON_KEY_ALIAS` | `keyAlias` |
+| `PACEON_KEY_PASSWORD` | `keyPassword` |
+
+Every release must be signed with the same key, or it will not install over the previous one.
+
 The Gradle distribution is pinned by checksum in `gradle/wrapper/gradle-wrapper.properties`;
 all dependency versions live in `gradle/libs.versions.toml`.
 

@@ -1,0 +1,88 @@
+name: Release
+
+# Pushing a tag like v1.2.0 builds a signed release APK and publishes it as a GitHub release.
+# The tag must match versionName in app/build.gradle.kts. Signing secrets: see README "Releases".
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tag matches versionName
+        run: |
+          version=$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle.kts)
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::Tag $TAG does not match versionName $version in app/build.gradle.kts"; exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PACEON_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PACEON_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PACEON_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.PACEON_KEY_PASSWORD }}
+        run: |
+          # Never publish an unsigned (or differently signed) APK: it would not install over earlier releases.
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then echo "::error::Secret PACEON_$name is not set"; exit 1; fi
+          done
+          keystore="$RUNNER_TEMP/release.jks"
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          umask 077
+          {
+            echo "storeFile=$keystore"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > keystore.properties
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+      - run: ./gradlew testDebugUnitTest assembleRelease
+
+      - name: Verify signature
+        run: |
+          apk=app/build/outputs/apk/release/app-release.apk
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+          "$apksigner" verify --print-certs "$apk"
+          mv "$apk" "paceon-$VERSION.apk"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Notes: this version's CHANGELOG section, else GitHub's generated notes.
+          awk -v v="$VERSION" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          if [ -s notes.md ]; then notes=(--notes-file notes.md); else notes=(--generate-notes); fi
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "paceon-$VERSION.apk" --clobber
+          else
+            gh release create "$TAG" "paceon-$VERSION.apk" --title "Paceon $VERSION" --verify-tag "${notes[@]}"
+          fi
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f keystore.properties "$RUNNER_TEMP/release.jks"

@@ -5,13 +5,14 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.offset
+import app.paceon.core.designsystem.CircleIconButton
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -136,26 +137,23 @@ fun RowScope.SocialHomeActions(onSearch: () -> Unit, onNotifications: () -> Unit
     val signedIn by viewModel.signedIn.collectAsStateWithLifecycle()
     if (!signedIn) return
     val unread by viewModel.unread.collectAsStateWithLifecycle()
-    IconButton(onClick = onSearch) {
-        Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_title))
+    CircleIconButton(painterResource(R.drawable.ic_search), stringResource(R.string.search_title), onSearch)
+    val description = if (unread > 0) {
+        pluralStringResource(R.plurals.notifications_unread, unread, unread)
+    } else {
+        stringResource(R.string.notifications_title)
     }
-    IconButton(onClick = onNotifications) {
-        val description = if (unread > 0) {
-            pluralStringResource(R.plurals.notifications_unread, unread, unread)
-        } else {
-            stringResource(R.string.notifications_title)
-        }
-        val badgeColors = MaterialTheme.colorScheme
-        BadgedBox(
-            badge = {
-                if (unread > 0) {
-                    Badge(containerColor = badgeColors.primary, contentColor = badgeColors.onPrimary) {
-                        Text(if (unread > 99) "99+" else unread.toString())
-                    }
-                }
-            },
-        ) {
-            Icon(painterResource(R.drawable.ic_notifications), description)
-        }
+    BadgedBox(
+        badge = {
+            if (unread > 0) {
+                Badge(
+                    Modifier.offset(x = (-10).dp, y = 8.dp),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ) { Text(if (unread > 99) "99+" else unread.toString()) }
+            }
+        },
+    ) {
+        CircleIconButton(painterResource(R.drawable.ic_notifications), description, onNotifications)
     }
 }

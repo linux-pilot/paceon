@@ -11,6 +11,21 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import app.paceon.core.designsystem.AccentButton
+import app.paceon.core.designsystem.SectionLabel
+import app.paceon.core.designsystem.StatTile
+import app.paceon.core.designsystem.TileStyle
+import app.paceon.core.designsystem.splitValueUnit
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -105,14 +120,14 @@ private fun PermissionContent(onResult: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(stringResource(R.string.permission_title), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+        Text(stringResource(R.string.permission_title), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
         Text(
             stringResource(if (coarseOnly) R.string.permission_precise_message else R.string.permission_message),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        Button(onClick = { launcher.launch(requiredPermissions()) }) { Text(stringResource(R.string.permission_allow)) }
+        AccentButton(stringResource(R.string.permission_allow), { launcher.launch(requiredPermissions()) })
         if (maybeBlocked) {
             OutlinedButton(onClick = { activity.openAppSettings() }) { Text(stringResource(R.string.permission_open_settings)) }
         }
@@ -147,11 +162,12 @@ private fun IdleContent(viewModel: RecordViewModel, preview: Preview) {
         }
     }
     Column(Modifier.fillMaxSize()) {
-        MapArea(route = emptyList(), position = preview.fix, Modifier.weight(1f))
+        MapArea(route = emptyList(), position = preview.fix, Modifier.weight(1f)) {
+            if (preview.gpsEnabled) GpsChip(preview.status, preview.fix?.hAccuracy)
+        }
         Panel {
-            if (preview.gpsEnabled) {
-                GpsLine(preview.status, preview.fix?.hAccuracy)
-            } else {
+            Text(stringResource(R.string.record_prompt), style = MaterialTheme.typography.headlineMedium)
+            if (!preview.gpsEnabled) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.location_off), Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
                     TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }) {
@@ -161,11 +177,13 @@ private fun IdleContent(viewModel: RecordViewModel, preview: Preview) {
             }
             ActivityTypeChips(GPS_RECORDING_INTERVALS_S.keys.toList(), viewModel.selectedType) { viewModel.selectedType = it }
             // Starting before the first fix is fine: points are recorded as soon as GPS locks on.
-            Button(
+            AccentButton(
+                stringResource(R.string.start),
                 onClick = onStart,
                 enabled = preview.gpsEnabled,
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-            ) { Text(stringResource(R.string.start), style = MaterialTheme.typography.titleMedium) }
+                modifier = Modifier.fillMaxWidth(),
+                height = 64.dp,
+            ) { Icon(painterResource(R.drawable.ic_play), null) }
         }
     }
 }
@@ -187,40 +205,46 @@ private fun ActiveContent(
     val noValue = stringResource(DesignR.string.no_value)
 
     Column(Modifier.fillMaxSize()) {
-        MapArea(route = state.route, position = state.position, Modifier.weight(1f))
+        MapArea(route = state.route, position = state.position, Modifier.weight(1f)) {
+            if (state.paused) {
+                StatusChip(stringResource(R.string.paused), MaterialTheme.colorScheme.tertiary)
+            } else {
+                GpsChip(state.gps, state.accuracyM)
+            }
+        }
         Panel {
-            if (state.paused) {
-                Text(stringResource(R.string.paused), style = MaterialTheme.typography.labelLarge)
-            } else {
-                GpsLine(state.gps, state.accuracyM)
-            }
-            Stat(R.string.record_time, formatDuration(state.activeMsAt(now) / 1000), large = true)
-            Row(Modifier.fillMaxWidth()) {
-                Stat(DesignR.string.stat_distance, formatDistance(state.distanceM), Modifier.weight(1f))
-                Stat(
-                    type.currentLabelRes(),
-                    state.currentSpeedMps?.toDouble()?.let(type::formatPaceOrSpeed) ?: noValue,
-                    Modifier.weight(1f),
-                )
-                Stat(
-                    type.averageLabelRes(),
-                    averageSpeedMps(state.distanceM, state.movingTimeS)?.let(type::formatPaceOrSpeed) ?: noValue,
-                    Modifier.weight(1f),
-                )
+            Stat(R.string.record_time, formatDuration(state.activeMsAt(now) / 1000), large = true, dimmed = state.paused)
+            val distance = splitValueUnit(formatDistance(state.distanceM))
+            StatTile(stringResource(DesignR.string.stat_distance), distance.first, Modifier.fillMaxWidth(), distance.second, TileStyle.ACCENT, large = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val current = splitValueUnit(state.currentSpeedMps?.toDouble()?.let(type::formatPaceOrSpeed) ?: noValue)
+                StatTile(stringResource(type.currentLabelRes()), current.first, Modifier.weight(1f), current.second)
+                val average = splitValueUnit(averageSpeedMps(state.distanceM, state.movingTimeS)?.let(type::formatPaceOrSpeed) ?: noValue)
+                StatTile(stringResource(type.averageLabelRes()), average.first, Modifier.weight(1f), average.second)
             }
             if (state.paused) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Button(onClick = viewModel::resume, modifier = Modifier.weight(1f).height(56.dp)) {
-                        Text(stringResource(R.string.resume), style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AccentButton(stringResource(R.string.resume), viewModel::resume, Modifier.weight(1f), height = 64.dp) {
+                        Icon(painterResource(R.drawable.ic_play), null)
                     }
-                    OutlinedButton(onClick = { confirmFinish = true }, modifier = Modifier.weight(1f).height(56.dp)) {
-                        Text(stringResource(R.string.finish), style = MaterialTheme.typography.titleMedium)
-                    }
+                    Button(
+                        onClick = { confirmFinish = true },
+                        modifier = Modifier.height(64.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ),
+                    ) { Text(stringResource(R.string.finish), style = MaterialTheme.typography.titleLarge) }
                 }
             } else {
-                Button(onClick = viewModel::pause, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                    Text(stringResource(R.string.pause), style = MaterialTheme.typography.titleMedium)
-                }
+                Button(
+                    onClick = viewModel::pause,
+                    modifier = Modifier.fillMaxWidth().height(64.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.inverseSurface,
+                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                    ),
+                ) { Text(stringResource(R.string.pause), style = MaterialTheme.typography.titleLarge) }
             }
         }
     }
@@ -265,25 +289,44 @@ private fun ActiveContent(
     }
 }
 
+/** The map as a rounded card, with status chips over its top edge. */
 @Composable
-private fun MapArea(route: List<TrackPoint>, position: TrackPoint?, modifier: Modifier) {
-    Box(modifier.fillMaxWidth()) {
+private fun MapArea(route: List<TrackPoint>, position: TrackPoint?, modifier: Modifier, overlay: @Composable () -> Unit) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, top = 12.dp)
+            .clip(RoundedCornerShape(32.dp)),
+    ) {
         RouteMap(route, Modifier.fillMaxSize(), position = position, followPosition = true)
+        Box(Modifier.padding(14.dp)) { overlay() }
     }
 }
 
 @Composable
 private fun Panel(content: @Composable () -> Unit) {
-    Surface(tonalElevation = 2.dp) {
-        Column(
-            Modifier.fillMaxWidth().padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) { content() }
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) { content() }
+}
+
+@Composable
+private fun StatusChip(text: String, dot: Color) {
+    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface) {
+        Row(
+            Modifier.heightIn(min = 36.dp).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(Modifier.size(10.dp).background(dot, CircleShape))
+            Text(text, style = MaterialTheme.typography.labelLarge)
+        }
     }
 }
 
 @Composable
-private fun GpsLine(status: GpsStatus, accuracyM: Float?) {
+private fun GpsChip(status: GpsStatus, accuracyM: Float?) {
     val meters = accuracyM?.let { Math.round(it) } ?: 0
     val (text, isProblem) = when (status) {
         GpsStatus.GOOD -> stringResource(R.string.gps_good, meters) to false
@@ -292,21 +335,17 @@ private fun GpsLine(status: GpsStatus, accuracyM: Float?) {
         GpsStatus.SEARCHING -> stringResource(R.string.gps_searching) to true
         GpsStatus.DISABLED -> stringResource(R.string.gps_off) to true
     }
-    Text(
-        text,
-        style = MaterialTheme.typography.labelLarge,
-        color = if (isProblem) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    StatusChip(text, if (isProblem) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primaryContainer)
 }
 
 @Composable
-private fun Stat(@StringRes label: Int, value: String, modifier: Modifier = Modifier, large: Boolean = false) {
+private fun Stat(@StringRes label: Int, value: String, modifier: Modifier = Modifier, large: Boolean = false, dimmed: Boolean = false) {
     Column(modifier.semantics(mergeDescendants = true) {}) {
-        Text(value, style = if (large) MaterialTheme.typography.displayMedium else MaterialTheme.typography.headlineSmall)
+        SectionLabel(stringResource(label))
         Text(
-            stringResource(label),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            value,
+            style = if (large) MaterialTheme.typography.displayLarge else MaterialTheme.typography.headlineSmall,
+            color = if (dimmed) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
         )
     }
 }

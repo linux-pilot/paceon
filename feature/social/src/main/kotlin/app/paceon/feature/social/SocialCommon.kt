@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -170,7 +169,6 @@ internal fun <T> PagedList(
                     itemsIndexed(items, key = { _, it -> paged.key(it) }) { index, it ->
                         if (index >= items.lastIndex - 2) LaunchedEffect(items.size) { paged.loadMore() }
                         row(it)
-                        HorizontalDivider()
                     }
                     if (error != null) {
                         item { ErrorState(error, paged::retry, Modifier.fillParentMaxWidth()) }

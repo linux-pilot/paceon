@@ -42,7 +42,7 @@ import app.paceon.core.designsystem.Chips
 import app.paceon.core.designsystem.ErrorState
 import app.paceon.core.designsystem.Loading
 import app.paceon.core.designsystem.NoticeEffect
-import app.paceon.core.designsystem.Section
+import app.paceon.core.designsystem.CardSection
 import app.paceon.core.designsystem.VisibilityChips
 import app.paceon.core.location.LocationSource
 import app.paceon.core.network.MeDto
@@ -161,20 +161,20 @@ internal fun PrivacyScreen(onBack: () -> Unit, viewModel: PrivacyViewModel = hil
             me == null -> Loading(Modifier.padding(padding))
             else -> Column(
                 Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(32.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(stringResource(R.string.privacy_intro), style = MaterialTheme.typography.bodyMedium)
-                Section(stringResource(R.string.profile_visibility)) {
+                CardSection(stringResource(R.string.profile_visibility)) {
                     VisibilityChips(me.profileVisibility, enabled = !viewModel.busy) { viewModel.update(UpdateMeRequest(profileVisibility = it)) }
                     Hint(stringResource(R.string.profile_visibility_hint))
                 }
-                Section(stringResource(R.string.default_activity_visibility)) {
+                CardSection(stringResource(R.string.default_activity_visibility)) {
                     VisibilityChips(me.defaultActivityVisibility, enabled = !viewModel.busy) {
                         viewModel.update(UpdateMeRequest(defaultActivityVisibility = it))
                     }
                     Hint(stringResource(R.string.default_activity_visibility_hint))
                 }
-                Section(stringResource(R.string.hide_start_finish)) {
+                CardSection(stringResource(R.string.hide_start_finish)) {
                     Chips(
                         HIDE_START_FINISH_CHOICES_M,
                         me.hideStartFinishM,
@@ -195,7 +195,7 @@ private fun PrivacyZones(viewModel: PrivacyViewModel) {
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (viewModel.hasLocationPermission()) viewModel.addZoneHere(radius) else viewModel.onPermissionDenied()
     }
-    Section(stringResource(R.string.privacy_zones)) {
+    CardSection(stringResource(R.string.privacy_zones)) {
         Hint(stringResource(R.string.privacy_zones_hint))
         if (viewModel.zones.isEmpty()) Text(stringResource(R.string.privacy_zones_empty), style = MaterialTheme.typography.bodyMedium)
         viewModel.zones.forEach { zone ->

@@ -37,9 +37,9 @@ fun BarChart(
     modifier: Modifier = Modifier,
 ) {
     val max = values.maxOrNull()?.takeIf { it > 0 } ?: 1.0
-    val barColor = MaterialTheme.colorScheme.outlineVariant
-    val selectedColor = MaterialTheme.colorScheme.primary
-    Row(modifier.fillMaxWidth().height(180.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+    val barColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val selectedColor = MaterialTheme.colorScheme.primaryContainer
+    Row(modifier.fillMaxWidth().height(180.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         values.forEachIndexed { i, value ->
             Column(
                 Modifier
@@ -53,12 +53,9 @@ fun BarChart(
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
                     Box(
                         Modifier
-                            .fillMaxWidth(0.7f)
-                            .fillMaxHeight((value / max).toFloat().coerceIn(0f, 1f))
-                            .background(
-                                if (i == selected) selectedColor else barColor,
-                                RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp),
-                            ),
+                            .fillMaxWidth(0.8f)
+                            .fillMaxHeight((value / max).toFloat().coerceIn(0.04f, 1f))
+                            .background(if (i == selected) selectedColor else barColor, RoundedCornerShape(8.dp)),
                     )
                 }
                 Text(

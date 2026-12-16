@@ -1,6 +1,13 @@
 package app.paceon.feature.auth
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.heading
+import app.paceon.core.designsystem.AccentButton
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -9,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -18,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -36,13 +43,21 @@ import app.paceon.core.designsystem.BackTopBar
 
 @Composable
 internal fun AuthScaffold(title: String, onBack: () -> Unit, content: @Composable () -> Unit) {
+    // The title sits large in the page, as in the rest of the app, not in the bar.
     Scaffold(
-        topBar = { BackTopBar(title, onBack) },
+        topBar = { BackTopBar("", onBack) },
     ) { padding ->
         Column(
-            Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) { content() }
+        ) {
+            Text(
+                title.lowercase(LocalConfiguration.current.locales[0]),
+                style = MaterialTheme.typography.displaySmall,
+                modifier = Modifier.padding(bottom = 8.dp).semantics { heading() },
+            )
+            content()
+        }
     }
 }
 
@@ -68,14 +83,19 @@ internal fun AuthTextField(
         visualTransformation = if (keyboardType == KeyboardType.Password) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction, autoCorrectEnabled = false),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
+        shape = RoundedCornerShape(16.dp),
         modifier = Modifier.fillMaxWidth().semantics { contentType?.let { this.contentType = it } },
     )
 }
 
 @Composable
 internal fun SubmitButton(text: String, busy: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    Button(onClick = onClick, enabled = enabled && !busy, modifier = Modifier.fillMaxWidth()) {
-        if (busy) CircularProgressIndicator(Modifier.padding(2.dp), strokeWidth = 2.dp) else Text(text)
+    if (busy) {
+        Box(Modifier.fillMaxWidth().height(56.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+        }
+    } else {
+        AccentButton(text, onClick, Modifier.fillMaxWidth(), enabled = enabled)
     }
 }
 

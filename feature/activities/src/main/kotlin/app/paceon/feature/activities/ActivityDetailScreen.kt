@@ -5,6 +5,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import app.paceon.core.designsystem.CircleIconButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -12,8 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -141,11 +143,9 @@ internal fun ActivityDetailScreen(
         topBar = {
             BackTopBar("", onBack) {
                 if (activity != null) {
-                    IconButton(onClick = { onEdit(viewModel.id) }) {
-                        Icon(painterResource(R.drawable.ic_edit), stringResource(R.string.edit))
-                    }
-                    IconButton(onClick = { confirmDelete = true }) {
-                        Icon(painterResource(DesignR.drawable.ic_delete), stringResource(DesignR.string.delete))
+                    Row(Modifier.padding(end = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircleIconButton(painterResource(R.drawable.ic_edit), stringResource(R.string.edit), { onEdit(viewModel.id) })
+                        CircleIconButton(painterResource(DesignR.drawable.ic_delete), stringResource(DesignR.string.delete), { confirmDelete = true })
                     }
                 }
             }
@@ -155,18 +155,22 @@ internal fun ActivityDetailScreen(
         activity?.let { a ->
             Column(
                 Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(a.title, style = MaterialTheme.typography.headlineSmall)
+                if (viewModel.track.isNotEmpty()) {
+                    RouteMap(viewModel.track, Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(28.dp)))
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         activityOverline(a.type, a.startTime, a.zoneId),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Text(a.title, style = MaterialTheme.typography.headlineLarge)
+                    if (a.description.isNotBlank()) {
+                        Text(a.description, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
-                if (a.description.isNotBlank()) Text(a.description, style = MaterialTheme.typography.bodyLarge)
-                if (viewModel.track.isNotEmpty()) RouteMap(viewModel.track, Modifier.fillMaxWidth().height(260.dp))
                 ActivityStatRow(a)
                 GymSetsSection(gymSets)
                 if (viewModel.track.isNotEmpty()) {

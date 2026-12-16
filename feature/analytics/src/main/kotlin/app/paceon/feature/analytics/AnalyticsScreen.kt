@@ -1,18 +1,30 @@
 package app.paceon.feature.analytics
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextOverflow
+import app.paceon.core.designsystem.BigValue
+import app.paceon.core.designsystem.HighlightShape
+import app.paceon.core.designsystem.LargeTitleBar
+import app.paceon.core.designsystem.PaceonCard
+import app.paceon.core.designsystem.PillTabs
+import app.paceon.core.designsystem.SectionLabel
+import app.paceon.core.designsystem.StatTileGrid
+import app.paceon.core.designsystem.splitValueUnit
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,9 +51,6 @@ import app.paceon.core.database.BestEffortEntity
 import app.paceon.core.designsystem.BarChart
 import app.paceon.core.designsystem.Chips
 import app.paceon.core.designsystem.EmptyState
-import app.paceon.core.designsystem.Section
-import app.paceon.core.designsystem.StatItem
-import app.paceon.core.designsystem.StatRow
 import app.paceon.core.designsystem.averageLabelRes
 import app.paceon.core.designsystem.currentLabelRes
 import app.paceon.core.designsystem.labelRes
@@ -82,7 +91,7 @@ private val Period.bucketCount: Int get() = if (this == Period.YEAR) 5 else 12
 internal fun AnalyticsScreen(onOpenActivity: (String) -> Unit, viewModel: AnalyticsViewModel = hiltViewModel()) {
     val activities by viewModel.activities.collectAsStateWithLifecycle()
     val efforts by viewModel.bestEfforts.collectAsStateWithLifecycle()
-    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.analytics_title)) }) }) { padding ->
+    Scaffold(topBar = { LargeTitleBar(stringResource(R.string.analytics_title)) }) { padding ->
         val list = activities
         when {
             list == null -> Unit
@@ -122,30 +131,34 @@ private fun AnalyticsContent(
     val records = remember(activities, efforts, type) { records(activities, efforts, type) }
 
     Column(
-        modifier.verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        PillTabs(Period.entries, period, { stringResource(it.labelRes()) }, { period = it }, Modifier.fillMaxWidth())
         Chips(types, type, { stringResource(it.labelRes()) }) { typeChoice = it }
-        Chips(Period.entries, period, { stringResource(it.labelRes()) }) { period = it }
-        Chips(ChartMetric.entries.filter { it.availableFor(type) }, metric, { stringResource(it.labelRes(type)) }) {
-            metricChoice = it
-        }
-
-        BarChart(
-            values = buckets.map { metric.value(it.totals, type) },
-            labels = buckets.map { period.barLabel(it.start) },
-            descriptions = buckets.map {
-                stringResource(R.string.chart_bar, period.fullLabel(it.start), metric.format(it.totals, type))
-            },
-            selected = selected,
-            onSelect = { selected = it },
-        )
 
         val bucket = buckets[selected]
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(period.fullLabel(bucket.start), style = MaterialTheme.typography.titleMedium)
-            BucketStats(bucket.totals, type)
+        PaceonCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), contentPadding = PaddingValues(18.dp)) {
+            SectionLabel(period.fullLabel(bucket.start))
+            val (value, unit) = splitValueUnit(metric.format(bucket.totals, type))
+            BigValue(value, unit, MaterialTheme.typography.displayMedium, unitColor = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(12.dp))
+            BarChart(
+                values = buckets.map { metric.value(it.totals, type) },
+                labels = buckets.map { period.barLabel(it.start) },
+                descriptions = buckets.map {
+                    stringResource(R.string.chart_bar, period.fullLabel(it.start), metric.format(it.totals, type))
+                },
+                selected = selected,
+                onSelect = { selected = it },
+            )
+            Spacer(Modifier.height(12.dp))
+            Chips(ChartMetric.entries.filter { it.availableFor(type) }, metric, { stringResource(it.labelRes(type)) }) {
+                metricChoice = it
+            }
         }
+
+        BucketStats(bucket.totals, type)
 
         // Every record needs a distance; a gym workout can never set one.
         if (Metric.DISTANCE in type.metrics) RecordsSection(records, onOpenActivity)
@@ -155,18 +168,22 @@ private fun AnalyticsContent(
 @Composable
 private fun BucketStats(totals: Totals, type: ActivityType) {
     val metrics = type.metrics
-    StatRow {
-        StatItem(DesignR.string.stat_activities, totals.count.toString())
-        if (Metric.DISTANCE in metrics) StatItem(DesignR.string.stat_distance, formatDistance(totals.distanceM))
-        StatItem(DesignR.string.stat_moving_time, formatDuration(totals.movingTimeS))
-        if (Metric.ELEVATION in metrics) StatItem(DesignR.string.stat_elev_gain, formatElevation(totals.elevGainM))
-        totals.averageSpeedMps?.let(type::formatPaceOrSpeed)?.let { StatItem(type.averageLabelRes(), it) }
-    }
+    StatTileGrid(
+        buildList {
+            add(stringResource(DesignR.string.stat_activities) to totals.count.toString())
+            if (Metric.DISTANCE in metrics) add(stringResource(DesignR.string.stat_distance) to formatDistance(totals.distanceM))
+            add(stringResource(DesignR.string.stat_moving_time) to formatDuration(totals.movingTimeS))
+            if (Metric.ELEVATION in metrics) add(stringResource(DesignR.string.stat_elev_gain) to formatElevation(totals.elevGainM))
+            totals.averageSpeedMps?.let(type::formatPaceOrSpeed)?.let { add(stringResource(type.averageLabelRes()) to it) }
+        },
+        accentFirst = false,
+    )
 }
 
 @Composable
 private fun RecordsSection(records: Records, onOpenActivity: (String) -> Unit) {
-    Section(stringResource(R.string.personal_records)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(stringResource(R.string.personal_records), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 8.dp))
         if (records.isEmpty) {
             Text(
                 stringResource(R.string.records_empty),
@@ -174,33 +191,56 @@ private fun RecordsSection(records: Records, onOpenActivity: (String) -> Unit) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Column {
-            records.longest?.let { RecordRow(R.string.record_longest, formatDistance(it.value), it.activity, onOpenActivity) }
-            records.mostElevation?.let { RecordRow(R.string.record_elevation, formatElevation(it.value), it.activity, onOpenActivity) }
-            records.fastest?.let { RecordRow(R.string.record_max_speed, formatSpeed(it.value), it.activity, onOpenActivity) }
+        val cards = buildList<@Composable (Modifier) -> Unit> {
             records.efforts.forEach { effort ->
-                RecordRow(effort.distance.labelRes(), formatDuration((effort.timeMs + 500) / 1000), effort.activity, onOpenActivity)
+                add { m -> RecordCard(effort.distance.labelRes(), formatDuration((effort.timeMs + 500) / 1000), effort.activity, onOpenActivity, m) }
+            }
+            records.longest?.let { add { m -> RecordCard(R.string.record_longest, formatDistance(it.value), it.activity, onOpenActivity, m, highlight = true) } }
+            records.mostElevation?.let { add { m -> RecordCard(R.string.record_elevation, formatElevation(it.value), it.activity, onOpenActivity, m) } }
+            records.fastest?.let { add { m -> RecordCard(R.string.record_max_speed, formatSpeed(it.value), it.activity, onOpenActivity, m) } }
+        }
+        cards.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { it(Modifier.weight(1f)) }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
 }
 
+/** A record and the activity that set it; opens that activity. */
 @Composable
-private fun RecordRow(@StringRes label: Int, value: String, activity: ActivityEntity, onOpenActivity: (String) -> Unit) {
-    ListItem(
-        headlineContent = { Text(stringResource(label)) },
-        supportingContent = {
-            Text(
-                stringResource(
-                    R.string.record_subtitle,
-                    activity.title,
-                    DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(activity.localDate),
-                ),
-            )
-        },
-        trailingContent = { Text(value, style = MaterialTheme.typography.titleMedium) },
-        modifier = Modifier.clickable { onOpenActivity(activity.id) },
-    )
+private fun RecordCard(
+    @StringRes label: Int,
+    value: String,
+    activity: ActivityEntity,
+    onOpenActivity: (String) -> Unit,
+    modifier: Modifier,
+    highlight: Boolean = false,
+) {
+    PaceonCard(
+        modifier,
+        onClick = { onOpenActivity(activity.id) },
+        color = if (highlight) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        shape = if (highlight) HighlightShape else RoundedCornerShape(24.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        val muted = if (highlight) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+        Text(stringResource(label), style = MaterialTheme.typography.labelMedium, color = muted)
+        val (number, unit) = splitValueUnit(value)
+        BigValue(number, unit, MaterialTheme.typography.headlineMedium, unitColor = muted)
+        Text(
+            stringResource(
+                R.string.record_subtitle,
+                activity.title,
+                DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(activity.localDate),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = muted,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 @StringRes

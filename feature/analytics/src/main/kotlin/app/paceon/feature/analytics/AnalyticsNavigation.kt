@@ -11,8 +11,12 @@ import kotlinx.serialization.Serializable
 @Serializable data object AnalyticsRoute
 
 /** [actions] fill Home's top bar; [feed] is the content of its Feed tab. */
-fun NavGraphBuilder.homeScreen(actions: @Composable RowScope.() -> Unit, feed: @Composable () -> Unit) {
-    composable<HomeRoute> { HomeScreen(actions, feed) }
+fun NavGraphBuilder.homeScreen(
+    actions: @Composable RowScope.() -> Unit,
+    feed: @Composable () -> Unit,
+    onOpenActivity: (id: String) -> Unit,
+) {
+    composable<HomeRoute> { HomeScreen(actions, feed, onOpenActivity) }
 }
 
 fun NavGraphBuilder.analyticsScreen(onOpenActivity: (id: String) -> Unit) {

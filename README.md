@@ -40,7 +40,7 @@ Native Android, Kotlin, Jetpack Compose + Material 3, MVVM, Hilt for dependency 
 | Module | Contents |
 |---|---|
 | `app` | Entry point, navigation shell, Hilt root |
-| `core:designsystem` | Monochrome Material 3 theme (light/dark), shared components, accessible bar chart |
+| `core:designsystem` | "Volt" Material 3 theme (light/dark, four accents, Space Grotesk display type), shared cards, stat tiles and pill tabs, accessible bar chart |
 | `core:model` | Pure-Kotlin domain types; per-activity-type metric table |
 | `core:common` | Pure-Kotlin statistics engine (distance, moving time, max speed, elevation, best efforts), formatting, GPX/TCX/FIT readers and writers |
 | `core:database` | Room database, entities, DAOs; schemas exported to `core/database/schemas/` |
@@ -53,7 +53,7 @@ Native Android, Kotlin, Jetpack Compose + Material 3, MVVM, Hilt for dependency 
 | `feature:analytics` | Home ("Overview" dashboard with week/month/year/all-time totals and averages; "Feed" tab and top-bar actions supplied by the app) and Analytics (trends per type, personal records) |
 | `feature:profile` | Own profile and photo, privacy settings and zones, sync status, data export, sign out, account deletion |
 | `feature:recording` | Record screen: permissions, GPS status, live stats and map, pause/resume/finish |
-| `feature:settings` | Account entry, map style URL, GPS interval |
+| `feature:settings` | Account entry, theme and accent, map style URL, GPS interval |
 | `feature:social` | Feed, activity details with kudos and comments, user profiles with follow requests, followers/following lists, people search, follow requests, notifications |
 | `backend/` | Optional self-hostable server: NestJS, PostgreSQL + PostGIS, Docker Compose ([backend/README.md](backend/README.md), API in [docs/API.md](docs/API.md)) |
 | `build-logic` | Gradle convention plugins shared by all modules |
@@ -140,6 +140,7 @@ Key decisions:
 | Backend: NestJS, TypeORM, node-postgres, argon2, nodemailer, archiver, class-validator, @nestjs/swagger, @nestjs/jwt, @nestjs/throttler | Server (see `backend/package.json`) | MIT (nodemailer: MIT-0) |
 | Backend: PostgreSQL, PostGIS (Docker images) | Database, spatial queries | PostgreSQL License, GPL-2.0 |
 | Material Symbols / Material Icons (`ic_nav_*` in `app`, action icons in `feature/activities`) | Icons | Apache-2.0 |
+| Space Grotesk font (`core/designsystem/src/main/res/font/space_grotesk.ttf`, licence in `core/designsystem/SPACE_GROTESK_OFL.txt`) | Display type for headings and numbers | OFL-1.1 |
 | JUnit 4 | Tests | EPL-1.0 |
 
 ## Contributing

@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -52,20 +56,24 @@ import kotlinx.coroutines.withContext
 @Composable
 fun BackTopBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
     TopAppBar(
-        title = { Text(title) },
+        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         navigationIcon = {
-            IconButton(onClick = onBack) {
-                Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.navigate_back))
-            }
+            CircleIconButton(
+                painterResource(R.drawable.ic_arrow_back),
+                stringResource(R.string.navigate_back),
+                onBack,
+                Modifier.padding(start = 8.dp, end = 4.dp),
+            )
         },
         actions = actions,
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
     )
 }
 
 @Composable
 fun Section(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(title, style = MaterialTheme.typography.titleLarge)
         content()
     }
 }
@@ -89,9 +97,23 @@ fun GymSetsSection(sets: List<ExerciseSet>) {
 
 @Composable
 fun <T> Chips(options: List<T>, selected: T, label: @Composable (T) -> String, enabled: Boolean = true, onSelect: (T) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { option ->
-            FilterChip(selected = option == selected, onClick = { onSelect(option) }, enabled = enabled, label = { Text(label(option)) })
+            FilterChip(
+                selected = option == selected,
+                onClick = { onSelect(option) },
+                enabled = enabled,
+                label = { Text(label(option), style = MaterialTheme.typography.labelLarge) },
+                modifier = Modifier.height(40.dp),
+                shape = CircleShape,
+                colors = FilterChipDefaults.filterChipColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    labelColor = MaterialTheme.colorScheme.onSurface,
+                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ),
+                border = null,
+            )
         }
     }
 }
@@ -159,9 +181,14 @@ fun DeleteDialog(title: String, message: String?, onConfirm: () -> Unit, onDismi
 
 @Composable
 private fun InitialAvatar(username: String, size: Dp) {
-    Surface(Modifier.size(size), shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant) {
+    Surface(
+        Modifier.size(size),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+    ) {
         Box(contentAlignment = Alignment.Center) {
-            Text(username.take(1).uppercase(), style = if (size >= 64.dp) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium)
+            Text(username.take(1).uppercase(), style = if (size >= 64.dp) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleLarge)
         }
     }
 }

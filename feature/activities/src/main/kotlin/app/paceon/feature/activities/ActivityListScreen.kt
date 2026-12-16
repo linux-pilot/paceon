@@ -3,7 +3,13 @@ package app.paceon.feature.activities
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.unit.dp
+import app.paceon.core.designsystem.ActivityCard
+import app.paceon.core.designsystem.CircleIconButton
+import app.paceon.core.designsystem.LargeTitleBar
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -11,17 +17,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,8 +40,6 @@ import app.paceon.core.common.io.TrackFileException
 import app.paceon.core.data.ActivityRepository
 import app.paceon.core.database.ActivityEntity
 import app.paceon.core.designsystem.EmptyState
-import app.paceon.core.designsystem.activityOverline
-import app.paceon.core.designsystem.summaryLine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.SharingStarted
@@ -111,20 +109,18 @@ internal fun ActivityListScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.activities_title)) },
-                actions = {
-                    IconButton(onClick = onCalendar) {
-                        Icon(painterResource(R.drawable.ic_calendar), stringResource(R.string.calendar_title))
-                    }
-                    TextButton(onClick = { picker.launch(arrayOf("*/*")) }, enabled = !viewModel.importing) {
-                        Text(stringResource(R.string.import_file))
-                    }
-                },
-            )
+            LargeTitleBar(stringResource(R.string.activities_title)) {
+                CircleIconButton(painterResource(R.drawable.ic_calendar), stringResource(R.string.calendar_title), onCalendar)
+                CircleIconButton(
+                    painterResource(R.drawable.ic_import),
+                    stringResource(R.string.import_file),
+                    { picker.launch(arrayOf("*/*")) },
+                    enabled = !viewModel.importing,
+                )
+            }
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = onAdd) {
+            FloatingActionButton(onClick = onAdd, shape = RoundedCornerShape(20.dp)) {
                 Icon(painterResource(R.drawable.ic_add), contentDescription = stringResource(R.string.add_activity))
             }
         },
@@ -139,23 +135,15 @@ internal fun ActivityListScreen(
                     stringResource(R.string.activities_empty_title),
                     stringResource(R.string.activities_empty_message),
                 )
-                else -> LazyColumn {
+                else -> LazyColumn(
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     items(list, key = { it.id }) { activity ->
-                        ActivityRow(activity, onClick = { onOpen(activity.id) })
-                        HorizontalDivider()
+                        ActivityCard(activity, activity.title, activity.startTime, activity.zoneId, onClick = { onOpen(activity.id) })
                     }
                 }
             }
         }
     }
-}
-
-@Composable
-private fun ActivityRow(activity: ActivityEntity, onClick: () -> Unit) {
-    ListItem(
-        overlineContent = { Text(activityOverline(activity.type, activity.startTime, activity.zoneId)) },
-        headlineContent = { Text(activity.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = { Text(activity.summaryLine()) },
-        modifier = Modifier.clickable(onClick = onClick),
-    )
 }

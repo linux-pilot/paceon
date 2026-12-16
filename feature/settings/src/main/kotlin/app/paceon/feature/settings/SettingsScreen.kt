@@ -1,5 +1,28 @@
 package app.paceon.feature.settings
 
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import app.paceon.core.designsystem.AccentButton
+import app.paceon.core.designsystem.CardSection
+import app.paceon.core.designsystem.LargeTitleBar
+import app.paceon.core.designsystem.PaceonCard
+import app.paceon.core.designsystem.PillTabs
+import app.paceon.core.designsystem.SectionLabel
+import app.paceon.core.designsystem.color
+import app.paceon.core.model.AccentColor
+import app.paceon.core.model.ThemeMode
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +38,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +59,6 @@ import app.paceon.core.data.GPS_INTERVAL_CHOICES_S
 import app.paceon.core.data.SettingsRepository
 import app.paceon.core.data.isValidMapStyleUrl
 import app.paceon.core.designsystem.Chips
-import app.paceon.core.designsystem.Section
 import app.paceon.core.network.Session
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -62,6 +83,16 @@ internal class SettingsViewModel @Inject constructor(
     val session: StateFlow<Session?> = account.session
     val mapStyleUrl: StateFlow<String?> = settings.mapStyleUrl.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val gpsIntervalS: StateFlow<Int?> = settings.gpsIntervalS.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val themeMode: StateFlow<ThemeMode> = settings.themeMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeMode.SYSTEM)
+    val accent: StateFlow<AccentColor> = settings.accentColor.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AccentColor.VOLT)
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { settings.setThemeMode(mode) }
+    }
+
+    fun setAccent(accent: AccentColor) {
+        viewModelScope.launch { settings.setAccentColor(accent) }
+    }
 
     fun setMapStyleUrl(url: String) {
         viewModelScope.launch { settings.setMapStyleUrl(url) }
@@ -82,26 +113,35 @@ internal fun SettingsScreen(onSignIn: () -> Unit, onOpenProfile: () -> Unit, vie
     val savedUrl by viewModel.mapStyleUrl.collectAsStateWithLifecycle()
     val interval by viewModel.gpsIntervalS.collectAsStateWithLifecycle()
     val session by viewModel.session.collectAsStateWithLifecycle()
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val accent by viewModel.accent.collectAsStateWithLifecycle()
     // Keyed on the saved value: fills once it loads, yet keeps half-typed text across rotation.
     var url by rememberSaveable(savedUrl) { mutableStateOf(savedUrl.orEmpty()) }
     val urlValid = isValidMapStyleUrl(url)
 
-    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.settings_title)) }) }) { padding ->
+    Scaffold(topBar = { LargeTitleBar(stringResource(R.string.settings_title)) }) { padding ->
         Column(
-            Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(32.dp),
+            Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Section(stringResource(DesignR.string.account_section)) {
+            CardSection(stringResource(DesignR.string.account_section)) {
                 val signedIn = session
                 if (signedIn == null) {
                     Text(stringResource(R.string.account_signed_out_hint), style = MaterialTheme.typography.bodyMedium)
-                    Button(onClick = onSignIn) { Text(stringResource(DesignR.string.sign_in)) }
+                    AccentButton(stringResource(DesignR.string.sign_in), onSignIn, height = 48.dp)
                 } else {
                     Text(stringResource(R.string.account_signed_in_as, signedIn.username), style = MaterialTheme.typography.bodyMedium)
                     Button(onClick = onOpenProfile) { Text(stringResource(R.string.profile)) }
                 }
             }
-            Section(stringResource(R.string.map_section)) {
+            CardSection(stringResource(R.string.look_section)) {
+                PillTabs(ThemeMode.entries, themeMode, { stringResource(it.labelRes()) }, viewModel::setThemeMode, Modifier.fillMaxWidth())
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.accent), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    AccentSwatches(accent, viewModel::setAccent)
+                }
+            }
+            CardSection(stringResource(R.string.map_section)) {
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
@@ -123,7 +163,7 @@ internal fun SettingsScreen(onSignIn: () -> Unit, onOpenProfile: () -> Unit, vie
                     }
                 }
             }
-            Section(stringResource(R.string.gps_section)) {
+            CardSection(stringResource(R.string.gps_section)) {
                 Chips(
                     listOf(null) + GPS_INTERVAL_CHOICES_S,
                     interval,
@@ -138,4 +178,45 @@ internal fun SettingsScreen(onSignIn: () -> Unit, onOpenProfile: () -> Unit, vie
             }
         }
     }
+}
+
+@Composable
+private fun AccentSwatches(selected: AccentColor, onSelect: (AccentColor) -> Unit) {
+    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        AccentColor.entries.forEach { accent ->
+            val on = accent == selected
+            val name = stringResource(accent.labelRes())
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .selectable(selected = on, role = Role.RadioButton, onClick = { onSelect(accent) })
+                    .semantics { contentDescription = name },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .size(34.dp)
+                        .then(if (on) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(14.dp)) else Modifier)
+                        .padding(if (on) 5.dp else 0.dp)
+                        .background(accent.color, RoundedCornerShape(if (on) 9.dp else 12.dp)),
+                )
+            }
+        }
+    }
+}
+
+@StringRes
+private fun ThemeMode.labelRes(): Int = when (this) {
+    ThemeMode.SYSTEM -> R.string.theme_system
+    ThemeMode.LIGHT -> R.string.theme_light
+    ThemeMode.DARK -> R.string.theme_dark
+}
+
+@StringRes
+private fun AccentColor.labelRes(): Int = when (this) {
+    AccentColor.VOLT -> R.string.accent_volt
+    AccentColor.LILAC -> R.string.accent_lilac
+    AccentColor.MINT -> R.string.accent_mint
+    AccentColor.PEACH -> R.string.accent_peach
 }

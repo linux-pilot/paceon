@@ -64,7 +64,13 @@ import app.paceon.core.designsystem.BackTopBar
 import app.paceon.core.designsystem.ErrorState
 import app.paceon.core.designsystem.Loading
 import app.paceon.core.designsystem.NoticeEffect
-import app.paceon.core.designsystem.Section
+import app.paceon.core.designsystem.CardSection
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import app.paceon.core.designsystem.PaceonCard
+import app.paceon.core.designsystem.AccentButton
 import app.paceon.core.designsystem.decodePhoto
 import app.paceon.core.network.MeDto
 import app.paceon.core.network.PublicUser
@@ -281,23 +287,31 @@ internal fun ProfileScreen(
             me == null -> Loading(Modifier.padding(padding))
             else -> Column(
                 Modifier.padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(32.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 ProfileHeader(viewModel, me)
-                Section(stringResource(R.string.social_section)) {
-                    val counts = viewModel.publicProfile
-                    Row {
-                        TextButton(onClick = { onOpenFollowers(me.id) }) {
-                            Text(counts?.followerCount?.let { pluralStringResource(DesignR.plurals.follower_count, it, it) } ?: stringResource(R.string.followers))
-                        }
-                        TextButton(onClick = { onOpenFollowing(me.id) }) {
-                            Text(counts?.followingCount?.let { stringResource(DesignR.string.following_count, it) } ?: stringResource(DesignR.string.following))
-                        }
-                    }
-                    OutlinedButton(onClick = onOpenFollowRequests) { Text(stringResource(R.string.follow_requests)) }
+                val counts = viewModel.publicProfile
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CountCard(
+                        counts?.followerCount,
+                        counts?.followerCount?.let { pluralStringResource(DesignR.plurals.follower_count, it, it) } ?: stringResource(R.string.followers),
+                        stringResource(R.string.followers),
+                        { onOpenFollowers(me.id) },
+                        Modifier.weight(1f),
+                    )
+                    CountCard(
+                        counts?.followingCount,
+                        counts?.followingCount?.let { stringResource(DesignR.string.following_count, it) } ?: stringResource(DesignR.string.following),
+                        stringResource(DesignR.string.following),
+                        { onOpenFollowing(me.id) },
+                        Modifier.weight(1f),
+                    )
+                }
+                PaceonCard(Modifier.fillMaxWidth(), onClick = onOpenFollowRequests, shape = RoundedCornerShape(28.dp)) {
+                    Text(stringResource(R.string.follow_requests), style = MaterialTheme.typography.titleMedium)
                 }
                 ProfileFields(viewModel)
-                Section(stringResource(R.string.privacy_section)) {
+                CardSection(stringResource(R.string.privacy_section)) {
                     Text(stringResource(R.string.privacy_summary), style = MaterialTheme.typography.bodyMedium)
                     OutlinedButton(onClick = onPrivacy) { Text(stringResource(R.string.privacy_open)) }
                 }
@@ -314,27 +328,38 @@ private fun ProfileHeader(viewModel: ProfileViewModel, me: MeDto) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         uri?.let(viewModel::uploadPhoto)
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-        Avatar(viewModel.photo, me.username, 96.dp, contentDescription = stringResource(R.string.profile_photo))
-        Column {
-            Text(me.name, style = MaterialTheme.typography.titleLarge)
-            Text(me.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row {
-                TextButton(
-                    onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    enabled = !viewModel.busy,
-                ) { Text(stringResource(R.string.change_photo)) }
-                if (me.hasPhoto) {
-                    TextButton(onClick = viewModel::deletePhoto, enabled = !viewModel.busy) { Text(stringResource(R.string.remove_photo)) }
-                }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Avatar(viewModel.photo, me.username, 112.dp, contentDescription = stringResource(R.string.profile_photo))
+        Text(me.name, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+        Text(me.email, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row {
+            TextButton(
+                onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                enabled = !viewModel.busy,
+            ) { Text(stringResource(R.string.change_photo)) }
+            if (me.hasPhoto) {
+                TextButton(onClick = viewModel::deletePhoto, enabled = !viewModel.busy) { Text(stringResource(R.string.remove_photo)) }
             }
         }
     }
 }
 
+/** A follower or following count; opens the list. [label] is the whole phrase for screen readers. */
+@Composable
+private fun CountCard(count: Int?, label: String, caption: String, onClick: () -> Unit, modifier: Modifier) {
+    PaceonCard(
+        modifier.semantics(mergeDescendants = true) { contentDescription = label },
+        onClick = onClick,
+        shape = RoundedCornerShape(24.dp),
+    ) {
+        if (count != null) Text(count.toString(), style = MaterialTheme.typography.headlineLarge)
+        Text(caption, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 @Composable
 private fun ProfileFields(viewModel: ProfileViewModel) {
-    Section(stringResource(R.string.profile_section)) {
+    CardSection(stringResource(R.string.profile_section)) {
         val usernameValid = USERNAME_REGEX.matches(viewModel.username)
         OutlinedTextField(
             value = viewModel.username,
@@ -365,14 +390,14 @@ private fun ProfileFields(viewModel: ProfileViewModel) {
             minLines = 3,
             modifier = Modifier.fillMaxWidth(),
         )
-        Button(onClick = viewModel::save, enabled = viewModel.canSave && !viewModel.busy) { Text(stringResource(DesignR.string.save)) }
+        AccentButton(stringResource(DesignR.string.save), viewModel::save, enabled = viewModel.canSave && !viewModel.busy, height = 48.dp)
     }
 }
 
 @Composable
 private fun SyncSection(status: SyncStatus, onSyncNow: () -> Unit) {
     val context = LocalContext.current
-    Section(stringResource(R.string.sync_section)) {
+    CardSection(stringResource(R.string.sync_section)) {
         val lastSuccessAt = status.lastSuccessAt
         val text = when {
             status.running -> stringResource(R.string.sync_running)
@@ -396,7 +421,7 @@ private fun DataSection(viewModel: ProfileViewModel) {
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         uri?.let(viewModel::export)
     }
-    Section(stringResource(DesignR.string.account_section)) {
+    CardSection(stringResource(DesignR.string.account_section)) {
         Text(stringResource(R.string.export_hint), style = MaterialTheme.typography.bodyMedium)
         OutlinedButton(onClick = { exporter.launch("paceon-export-${LocalDate.now()}.zip") }, enabled = !viewModel.busy) {
             Text(stringResource(R.string.export_data))

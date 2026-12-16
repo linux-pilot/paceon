@@ -12,4 +12,13 @@
     <string name="gps_interval_auto">Auto</string>
     <string name="gps_interval_seconds">%1$d s</string>
     <string name="gps_interval_hint">Time between GPS fixes. Auto uses 1 s for runs and rides and 2 s for walks and hikes. Shorter intervals give more detailed tracks and use more battery.</string>
+    <string name="look_section">Look</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="accent">Accent</string>
+    <string name="accent_volt">Volt</string>
+    <string name="accent_lilac">Lilac</string>
+    <string name="accent_mint">Mint</string>
+    <string name="accent_peach">Peach</string>
 </resources>

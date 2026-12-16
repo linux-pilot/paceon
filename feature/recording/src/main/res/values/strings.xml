@@ -14,6 +14,7 @@
     <string name="gps_off">Location is off</string>
     <string name="paused">Paused</string>
 
+    <string name="record_prompt">what are we doing?</string>
     <string name="start">Start</string>
     <string name="pause">Pause</string>
     <string name="resume">Resume</string>

@@ -6,8 +6,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import app.paceon.core.designsystem.PaceonCard
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -86,37 +91,62 @@ internal fun OwnerRow(item: FeedItem, onOpenUser: () -> Unit, avatarSize: Dp, na
 
 @Composable
 internal fun FeedCard(item: FeedItem, isOwn: Boolean, onOpen: () -> Unit, onOpenUser: () -> Unit, onKudos: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    PaceonCard(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        onClick = onOpen,
+        shape = RoundedCornerShape(28.dp),
     ) {
-        OwnerRow(item, onOpenUser, 40.dp, MaterialTheme.typography.titleSmall, MaterialTheme.typography.bodySmall)
-        Text(item.activity.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        ActivityStatRow(item.activity, full = false)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            KudosButton(item, isOwn, onKudos)
-            Row(
-                Modifier.semantics(mergeDescendants = true) {},
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(painterResource(R.drawable.ic_comment), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(pluralStringResource(R.plurals.comment_count, item.commentCount, item.commentCount), style = MaterialTheme.typography.bodyMedium)
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            OwnerRow(item, onOpenUser, 40.dp, MaterialTheme.typography.titleSmall, MaterialTheme.typography.bodySmall)
+            Text(item.activity.title, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            ActivityStatRow(item.activity, full = false)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                KudosButton(item, isOwn, onKudos)
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.semantics(mergeDescendants = true) {},
+                ) {
+                    Row(
+                        Modifier.heightIn(min = 40.dp).padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_comment), null, Modifier.size(18.dp))
+                        Text(
+                            pluralStringResource(R.plurals.comment_count, item.commentCount, item.commentCount),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
             }
         }
     }
 }
 
-/** Toggle with its count; one's own activities cannot get kudos from oneself. */
+/** Toggle with its count, an accent pill once given; one's own activities cannot get kudos from oneself. */
 @Composable
 internal fun KudosButton(item: FeedItem, isOwn: Boolean, onToggle: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        IconToggleButton(checked = item.kudoed, onCheckedChange = { onToggle() }, enabled = !isOwn) {
+    val on = item.kudoed
+    Surface(
+        checked = on,
+        onCheckedChange = { onToggle() },
+        enabled = !isOwn,
+        shape = CircleShape,
+        color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+    ) {
+        Row(
+            Modifier.heightIn(min = 40.dp).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             Icon(
-                painterResource(if (item.kudoed) R.drawable.ic_kudos else R.drawable.ic_kudos_outline),
-                stringResource(if (item.kudoed) R.string.kudos_remove else R.string.kudos_give),
+                painterResource(if (on) R.drawable.ic_kudos else R.drawable.ic_kudos_outline),
+                stringResource(if (on) R.string.kudos_remove else R.string.kudos_give),
+                Modifier.size(18.dp),
             )
+            Text(pluralStringResource(R.plurals.kudos_count, item.kudosCount, item.kudosCount), style = MaterialTheme.typography.labelLarge)
         }
-        Text(pluralStringResource(R.plurals.kudos_count, item.kudosCount, item.kudosCount), style = MaterialTheme.typography.bodyMedium)
     }
 }

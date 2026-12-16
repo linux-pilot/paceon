@@ -7,6 +7,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import app.paceon.core.designsystem.ActivityCard
+import app.paceon.core.designsystem.CircleIconButton
+import app.paceon.core.designsystem.HighlightShape
+import app.paceon.core.designsystem.PaceonCard
+import app.paceon.core.designsystem.PillTabs
+import app.paceon.core.designsystem.SectionLabel
+import app.paceon.core.designsystem.StatTileGrid
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -143,17 +154,25 @@ internal fun CalendarScreen(
             Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Chips(CalendarMode.entries, mode, { stringResource(it.label) }) { mode = it }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { selectedDay = mode.shift(selected, -1).toEpochDay() }) {
-                    Icon(painterResource(R.drawable.ic_chevron_left), stringResource(R.string.previous))
-                }
-                Text(mode.title(days.filterNotNull()), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-                IconButton(onClick = { selectedDay = mode.shift(selected, 1).toEpochDay() }) {
-                    Icon(painterResource(R.drawable.ic_chevron_right), stringResource(R.string.next))
-                }
+            PillTabs(CalendarMode.entries, mode, { stringResource(it.label) }, { mode = it }, Modifier.fillMaxWidth())
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    mode.title(days.filterNotNull()).lowercase(locale),
+                    Modifier.weight(1f).padding(start = 4.dp),
+                    style = MaterialTheme.typography.headlineMedium,
+                )
+                CircleIconButton(
+                    painterResource(R.drawable.ic_chevron_left),
+                    stringResource(R.string.previous),
+                    { selectedDay = mode.shift(selected, -1).toEpochDay() },
+                )
+                CircleIconButton(
+                    painterResource(R.drawable.ic_chevron_right),
+                    stringResource(R.string.next),
+                    { selectedDay = mode.shift(selected, 1).toEpochDay() },
+                )
             }
-            Column {
+            PaceonCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 14.dp)) {
                 Row(Modifier.clearAndSetSemantics {}) {
                     repeat(7) { i ->
                         Text(
@@ -186,7 +205,7 @@ internal fun CalendarScreen(
                 }
             }
             RangeSummary(days.filterNotNull(), activitiesByDay, plansByDay, today)
-            Text(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).format(selected), style = MaterialTheme.typography.titleMedium)
+            SectionLabel(DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).format(selected), Modifier.padding(start = 4.dp, top = 4.dp))
             DayList(selected, activitiesByDay[selected].orEmpty(), plansByDay[selected].orEmpty(), today, onOpenActivity, onPlan)
         }
     }
@@ -206,33 +225,44 @@ private fun RowScope.DayCell(
         pluralStringResource(DesignR.plurals.activity_count, activityCount, activityCount).takeIf { activityCount > 0 },
         pluralStringResource(R.plurals.planned_count, openPlans, openPlans).takeIf { openPlans > 0 },
     ).joinToString(", ")
-    val ink = MaterialTheme.colorScheme.onSurface
-    Column(
+    val c = MaterialTheme.colorScheme
+    // Filled: something was done (accent); white: the chosen day; outline: today; lilac ring: a plan still open (or missed).
+    val fill = when {
+        selected -> c.secondaryContainer
+        activityCount > 0 -> c.primaryContainer
+        else -> Color.Transparent
+    }
+    val text = when {
+        selected -> c.onSecondaryContainer
+        activityCount > 0 -> c.onPrimaryContainer
+        else -> c.onSurface
+    }
+    val ring = when {
+        openPlans > 0 -> c.tertiary
+        isToday && !selected -> c.onSurface
+        else -> null
+    }
+    Box(
         Modifier
             .weight(1f)
-            .height(56.dp)
+            .height(48.dp)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .clearAndSetSemantics { contentDescription = description },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier
-                .size(34.dp)
-                .then(if (selected) Modifier.background(MaterialTheme.colorScheme.primary, CircleShape) else Modifier)
-                .then(if (isToday && !selected) Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape) else Modifier),
+                .size(40.dp)
+                .background(fill, RoundedCornerShape(14.dp))
+                .then(if (ring != null) Modifier.border(2.dp, ring, RoundedCornerShape(14.dp)) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 day.dayOfMonth.toString(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (selected) MaterialTheme.colorScheme.onPrimary else ink,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = if (activityCount > 0 || isToday || selected) FontWeight.Bold else FontWeight.Normal,
+                color = text,
             )
-        }
-        // Filled dot: something was done; ring: a planned workout still open (or missed).
-        Row(Modifier.height(8.dp).padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            if (activityCount > 0) Box(Modifier.size(5.dp).background(ink, CircleShape))
-            if (openPlans > 0) Box(Modifier.size(5.dp).border(1.dp, ink, CircleShape))
         }
     }
 }
@@ -247,17 +277,19 @@ private fun RangeSummary(
 ) {
     val totals = days.flatMap { activitiesByDay[it].orEmpty() }.totals()
     val statuses = days.flatMap { day -> plansByDay[day].orEmpty().map { it.status(activitiesByDay[day].orEmpty(), today) } }
-    StatRow {
-        StatItem(DesignR.string.stat_activities, totals.count.toString())
-        StatItem(DesignR.string.stat_moving_time, formatDuration(totals.movingTimeS))
-        StatItem(DesignR.string.stat_distance, formatDistance(totals.distanceM))
-        if (statuses.isNotEmpty()) {
-            StatItem(
-                R.string.stat_planned_done,
-                stringResource(R.string.planned_done_value, statuses.count { it == PlanStatus.DONE }, statuses.size),
-            )
-        }
-    }
+    StatTileGrid(
+        buildList {
+            add(stringResource(DesignR.string.stat_distance) to formatDistance(totals.distanceM))
+            add(stringResource(DesignR.string.stat_activities) to totals.count.toString())
+            add(stringResource(DesignR.string.stat_moving_time) to formatDuration(totals.movingTimeS))
+            if (statuses.isNotEmpty()) {
+                add(
+                    stringResource(R.string.stat_planned_done) to
+                        stringResource(R.string.planned_done_value, statuses.count { it == PlanStatus.DONE }, statuses.size),
+                )
+            }
+        },
+    )
 }
 
 @Composable
@@ -277,14 +309,9 @@ private fun DayList(
         )
         return
     }
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         activities.forEach { a ->
-            ListItem(
-                overlineContent = { Text(stringResource(a.type.labelRes())) },
-                headlineContent = { Text(a.title) },
-                supportingContent = { Text(a.summaryLine()) },
-                modifier = Modifier.clickable { onOpenActivity(a.id) },
-            )
+            ActivityCard(a, a.title, a.startTime, a.zoneId, onClick = { onOpenActivity(a.id) })
         }
         plans.forEach { plan ->
             val status = when (plan.status(activities, today)) {
@@ -293,12 +320,20 @@ private fun DayList(
                 PlanStatus.MISSED -> R.string.plan_status_missed
             }
             val target = listOfNotNull(plan.targetDistanceM?.let(::formatDistance), plan.targetDurationS?.let(::formatDuration))
-            ListItem(
-                overlineContent = { Text("${stringResource(plan.type.labelRes())} · ${stringResource(status)}") },
-                headlineContent = { Text(plan.title) },
-                supportingContent = target.takeIf { it.isNotEmpty() }?.let { { Text(it.joinToString(" · ")) } },
-                modifier = Modifier.fillMaxWidth().clickable { onPlan(plan.id, day.toEpochDay()) },
-            )
+            PaceonCard(
+                Modifier.fillMaxWidth(),
+                onClick = { onPlan(plan.id, day.toEpochDay()) },
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                shape = HighlightShape,
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+            ) {
+                Text(
+                    "${stringResource(plan.type.labelRes())} · ${stringResource(status)}".uppercase(LocalConfiguration.current.locales[0]),
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                Text(plan.title, style = MaterialTheme.typography.titleLarge)
+                if (target.isNotEmpty()) Text(target.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
+            }
         }
     }
 }

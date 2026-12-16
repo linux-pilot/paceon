@@ -5,6 +5,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import app.paceon.core.model.AccentColor
+import app.paceon.core.model.ThemeMode
 import app.paceon.core.model.Visibility
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -33,6 +35,8 @@ class SettingsRepository @Inject constructor(@param:ApplicationContext private v
     private val mapStyleKey = stringPreferencesKey("map_style_url")
     private val gpsIntervalKey = intPreferencesKey("gps_interval_s")
     private val defaultVisibilityKey = stringPreferencesKey("default_activity_visibility")
+    private val themeModeKey = stringPreferencesKey("theme_mode")
+    private val accentKey = stringPreferencesKey("accent_color")
 
     /** MapLibre style JSON URL; any MapLibre-compatible provider works. */
     val mapStyleUrl: Flow<String> = context.settingsStore.data.map { it[mapStyleKey] ?: DEFAULT_MAP_STYLE_URL }
@@ -42,6 +46,22 @@ class SettingsRepository @Inject constructor(@param:ApplicationContext private v
     /** The account's default for new activities, mirrored from the server; PRIVATE when signed out or never loaded. */
     val defaultActivityVisibility: Flow<Visibility> = context.settingsStore.data.map { prefs ->
         prefs[defaultVisibilityKey]?.let { name -> Visibility.entries.firstOrNull { it.name == name } } ?: Visibility.PRIVATE
+    }
+
+    val themeMode: Flow<ThemeMode> = context.settingsStore.data.map { prefs ->
+        prefs[themeModeKey]?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } } ?: ThemeMode.SYSTEM
+    }
+
+    val accentColor: Flow<AccentColor> = context.settingsStore.data.map { prefs ->
+        prefs[accentKey]?.let { name -> AccentColor.entries.firstOrNull { it.name == name } } ?: AccentColor.VOLT
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.settingsStore.edit { if (mode == ThemeMode.SYSTEM) it.remove(themeModeKey) else it[themeModeKey] = mode.name }
+    }
+
+    suspend fun setAccentColor(accent: AccentColor) {
+        context.settingsStore.edit { if (accent == AccentColor.VOLT) it.remove(accentKey) else it[accentKey] = accent.name }
     }
 
     /** @throws IllegalArgumentException unless [isValidMapStyleUrl]. The default URL is stored as no choice. */

@@ -39,6 +39,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Paceon's look and keeps the route line the strongest thing on the map. Still OpenStreetMap data with no API key;
   phones on the default switch automatically, and a style URL chosen in Settings is kept.
 
+### Changed (design — "Volt")
+- Android: new look. Dark-first ink and paper surfaces with one bright accent (Volt lime by default; Lilac, Mint
+  or Peach in Settings → Look), Space Grotesk for headings and numbers, rounded cards and tiles, pill tabs and
+  chips. Settings → Look also picks System, Light or Dark regardless of the phone's setting.
+- Android: Record moved to the middle of the bottom bar as a raised accent button; tab order is now Home,
+  Activities, Record, Analytics, Settings.
+- Android: Home leads with a "This week" card (distance, a bar per day, time and climb) above month, pace, year and
+  all-time climb tiles and the latest activity. Activity lists, details, calendar, analytics, recording, profile,
+  privacy, settings and sign-in use the same cards and stat tiles.
+
 ### Changed (structure)
 - Android: what an activity measured is one model concept (`MeasuredActivity` in core:model, implemented by the
   database entity and the wire DTO). Which metrics count for a type, "0 m is no measurement" and average speed are

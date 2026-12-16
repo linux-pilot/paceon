@@ -13,8 +13,11 @@ import java.net.URI
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** OpenFreeMap: OpenStreetMap data, no API key, no request limits, allows app use. */
-const val DEFAULT_MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
+/**
+ * OpenFreeMap Positron, a near-monochrome style that matches Paceon's look and keeps routes readable:
+ * OpenStreetMap data, no API key, no request limits, allows app use.
+ */
+const val DEFAULT_MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/positron"
 
 /** Selectable GPS update intervals in seconds; null means the activity type's default. */
 val GPS_INTERVAL_CHOICES_S = listOf(1, 2, 5)

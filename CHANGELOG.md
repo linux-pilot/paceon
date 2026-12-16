@@ -28,6 +28,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   3 m threshold, so slow GPS altitude drift on flat routes no longer counts as climbing. Applies to activities
   saved, imported or synced from now on; stored activities keep their values.
 
+### Changed
+- Android: the default map style is OpenFreeMap Positron instead of Liberty. Its near-monochrome base matches
+  Paceon's look and keeps the route line the strongest thing on the map. Still OpenStreetMap data with no API key;
+  phones on the default switch automatically, and a style URL chosen in Settings is kept.
+
 ### Changed (structure)
 - Android: what an activity measured is one model concept (`MeasuredActivity` in core:model, implemented by the
   database entity and the wire DTO). Which metrics count for a type, "0 m is no measurement" and average speed are
